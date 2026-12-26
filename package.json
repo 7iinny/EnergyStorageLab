@@ -1,0 +1,36 @@
+{
+  "name": "energy-storage-lab",
+  "version": "1.0.1",
+  "description": "Explore solar, battery and flexible-load dispatch with an auditable 24-hour simulator.",
+  "repository": "https://github.com/7iinny/EnergyStorageLab",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build --base ./ && node scripts/offline.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/browser.mjs",
+    "example": "node examples/wattshift.mjs",
+    "simulate": "node scripts/run.mjs",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "0.562.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "playwright": "1.66.0",
+    "prettier": "3.6.2"
+  }
+}

@@ -1,0 +1,107 @@
+.energy-scene {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.energy-map {
+  position: relative;
+  aspect-ratio: 720 / 312;
+  overflow: hidden;
+}
+
+.energy-map > .energy-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.energy-meter {
+  position: absolute;
+  width: 17%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+  gap: 0.55cqi;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: clamp(12px, 1.92cqi, 16px);
+  font-weight: 500;
+}
+
+.energy-meter > span {
+  color: #bfd0e2;
+}
+
+.energy-meter > strong {
+  font-size: clamp(18px, 3.1cqi, 27px);
+  font-weight: 650;
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.energy-meter small {
+  margin-left: 0.3em;
+  font-size: 0.58em;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.energy-solar,
+.energy-grid {
+  top: 25.5%;
+}
+
+.energy-battery,
+.energy-load {
+  top: 72.5%;
+}
+
+.energy-grid,
+.energy-load {
+  right: 0;
+}
+
+@container (width < 540px) {
+  .energy-map {
+    height: calc(56cqi + 76px);
+    aspect-ratio: auto;
+  }
+
+  .energy-map > .energy-art {
+    left: -16%;
+    width: 132%;
+  }
+
+  .energy-meter {
+    width: 42%;
+    transform: none;
+    gap: 2px;
+  }
+
+  .energy-solar,
+  .energy-grid {
+    top: 2px;
+  }
+
+  .energy-battery,
+  .energy-load {
+    top: auto;
+    bottom: 2px;
+  }
+}
+
+@keyframes energy-pulse {
+  to {
+    stroke-dashoffset: -33;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .energy-map[data-flow='true'] .energy-jet {
+    animation: energy-pulse 1.15s infinite linear;
+  }
+}
