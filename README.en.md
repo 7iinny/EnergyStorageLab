@@ -57,6 +57,8 @@ Switch to **Compute cluster** to see why optimizing energy cost can increase pea
 
 ## WattShift
 
+Choose **Send to WattShift** in the [single-job lab](https://7iinny.github.io/EnergyStorageLab/?lang=en#wattshift). Confirm in the [WattShift app](https://7iinny.github.io/WattShift/) to schedule multiple jobs or explore emissions. Send one job or a schedule replay back for review before applying. Offline users can [exchange v1 JSON files](docs/data.md#wattshift).
+
 Add a 65 kW rendering job that runs for four consecutive hours between 08:00 and 22:00. WattShift enumerates all 11 start times and solves dispatch afresh for each one.
 
 | Option                | Runtime     | Daily cost including base load |

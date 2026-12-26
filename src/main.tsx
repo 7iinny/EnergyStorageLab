@@ -35,7 +35,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { compare } from './core/engine.ts'
-import type { Simulation, Strategy } from './core/types.ts'
+import type { Simulation, Strategy, Task } from './core/types.ts'
 import {
   colors,
   fmt,
@@ -55,12 +55,13 @@ import {
   resultCSV,
   effective,
 } from './lab.ts'
-import type { I18n } from './lab.ts'
+import type { I18n, Lab } from './lab.ts'
 import { Dialog, Editor, Guide, Settings } from './Controls.tsx'
 import { DispatchChart, Spark, cum } from './Charts.tsx'
 import { Comparison, Ledger, Shift, shiftSuite, costTable, planNames } from './Experiments.tsx'
 import Scene from './Scene.tsx'
 import { Balance } from './Balance.tsx'
+import { Handoff } from './Handoff.tsx'
 import { reportHTML } from './report.ts'
 import reportCSS from './report.css?inline'
 import { Bench, CellGuide, initialBench, isBenchPage } from './Bench.tsx'
@@ -235,7 +236,7 @@ function App() {
   const [en, setEn] = useState(initial.en)
   const [strategy, pick] = useState<Strategy>(initial.strategy)
   const [job, setJob] = useState(initial.job)
-  const [detail, show] = useState(3)
+  const [detail, show] = useState(initial.detail)
   const [page, setPage] = useState<Page>(currentPage)
   const [bench, setBench] = useState(initialBench)
   const [references, setReferences] = useState<Partial<Record<BenchPage, BenchState>>>({})
@@ -264,6 +265,16 @@ function App() {
     ['wattshift', 'WattShift', Cpu],
   ] as const
   const close = () => open(null)
+  // Only a confirmed WattShift handoff selects a plan. The ordinary microgrid
+  // policy and the card used for the WattShift ledger are independent choices.
+  function applyData(next: Lab, task?: Task, policy?: Strategy, fromWattShift = false) {
+    setLab(next)
+    if (!task || !policy) return
+    remember(null)
+    setJob(task)
+    pick(policy)
+    if (fromWattShift) show(policy === 'baseline' ? 1 : 3)
+  }
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     document
@@ -299,12 +310,12 @@ function App() {
     document.documentElement.lang = en ? 'en' : 'zh-CN'
     document.title = 'EnergyStorageLab · ' + (en ? 'Energy Storage Lab' : '储能实验室')
     try {
-      localStorage.setItem(cacheKey, JSON.stringify({ lab, en, job, strategy }))
+      localStorage.setItem(cacheKey, JSON.stringify({ lab, en, job, strategy, detail }))
       setSaved(true)
     } catch {
       setSaved(false)
     }
-  }, [lab, en, job, strategy])
+  }, [lab, en, job, strategy, detail])
   useEffect(() => {
     if (!playing || modal || page !== 'lab') return
     const id = window.setInterval(() => move((n) => (n + 1) % 24), 1550)
@@ -683,6 +694,13 @@ function App() {
                 {plans && (
                   <Shift
                     t={t}
+                    handoff={
+                      <Handoff
+                        t={t}
+                        current={{ version: 1, lab, task: job, strategy }}
+                        apply={(next) => applyData(next.lab, next.task, next.strategy, true)}
+                      />
+                    }
                     scenario={scenario}
                     job={job}
                     setJob={setJob}
@@ -724,18 +742,7 @@ function App() {
         ) : (
           <Guide t={t} onClose={close} />
         ))}
-      {modal === 'edit' && (
-        <Editor
-          lab={lab}
-          t={t}
-          onClose={close}
-          apply={(next, task, policy) => {
-            setLab(next)
-            if (task) setJob(task)
-            if (policy) pick(policy)
-          }}
-        />
-      )}
+      {modal === 'edit' && <Editor lab={lab} t={t} onClose={close} apply={applyData} />}
       {modal === 'export' && (
         <Dialog title={t('导出实验', 'Export experiment')} onClose={close}>
           <div className="export-list">

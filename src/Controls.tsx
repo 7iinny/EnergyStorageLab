@@ -10,10 +10,19 @@ import {
   Table2,
   Info,
 } from 'lucide-react'
-import { time, encodeCSV, decodeCSV, download, fmt, validLab, validTask, cleanTask } from './lab.ts'
+import {
+  time,
+  encodeCSV,
+  decodeCSV,
+  download,
+  fmt,
+  validProfile,
+  transferMode,
+  transferNote,
+  type Transfer,
+} from './lab.ts'
 import type { Lab, I18n } from './lab.ts'
 import type { Battery, Task, Strategy } from './core/types.ts'
-import { strategies } from './lab.ts'
 
 export function NumberField({
   value,
@@ -286,12 +295,12 @@ export function Editor({
 }: {
   lab: Lab
   t: I18n
-  apply: (v: Lab, job?: Task, strategy?: Strategy) => void
+  apply: (v: Lab, job?: Task, strategy?: Strategy, fromWattShift?: boolean) => void
   onClose: () => void
 }) {
   const toDraft = (v: Lab) => v.hours.map((h) => [h.load, h.pv, h.price].map(String))
   const [draft, change] = useState(() => toDraft(lab))
-  type Profile = { lab: Lab; task?: Task; strategy?: Strategy }
+  type Profile = { lab: Lab; task?: Task; strategy?: Strategy; transfer?: Transfer }
   const [msg, error] = useState('')
   const [file, setFile] = useState<Profile | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -327,14 +336,7 @@ export function Editor({
     try {
       if (text.trim().startsWith('{')) {
         const data = JSON.parse(text)
-        if (data.version !== 1 || !validTask(data.task) || !strategies.includes(data.strategy))
-          throw Error(
-            t(
-              '请选择 EnergyStorageLab 导出的 v1 场景。',
-              'Choose an exported EnergyStorageLab v1 profile.',
-            ),
-          )
-        next = { lab: validLab(data.lab, t), task: cleanTask(data.task), strategy: data.strategy }
+        next = { ...validProfile(data, t), transfer: transferMode(data) }
       } else {
         next = { lab: { ...lab, hours: decodeCSV(text, t), pvScale: 1, loadScale: 1, preset: 4 } }
       }
@@ -357,7 +359,12 @@ export function Editor({
     try {
       const hours = decodeCSV(draft.map((r, i) => [i, ...r].join(',')).join('\n'), t)
       const base = file?.lab ?? lab
-      apply({ ...base, preset: dirty ? 4 : base.preset, hours }, file?.task, file?.strategy)
+      apply(
+        { ...base, preset: dirty ? 4 : base.preset, hours },
+        file?.task,
+        file?.strategy,
+        !!file?.transfer,
+      )
       onClose()
     } catch (e) {
       error((e as Error).message)
@@ -479,6 +486,7 @@ export function Editor({
       ) : info ? (
         <p className="notice" role="status">
           {info}
+          {file?.transfer && ' ' + transferNote(file.transfer, t)}
         </p>
       ) : null}
       <div className="dialog-actions">

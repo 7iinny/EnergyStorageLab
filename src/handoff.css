@@ -1,0 +1,81 @@
+.handoff-send {
+  min-height: 36px;
+  padding-inline: 13px 10px;
+}
+.handoff-status {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  background: var(--green-bg);
+  color: var(--accent);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.handoff-status.fallback {
+  background: var(--subtle);
+  color: var(--ink);
+}
+.handoff-status span {
+  flex: 1 1 260px;
+}
+.handoff-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.handoff-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+.handoff-body p {
+  color: var(--ink);
+  margin: 14px var(--pad);
+}
+.handoff-body .handoff-note {
+  color: var(--accent);
+  background: var(--green-bg);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+.handoff-body :is(th, td) {
+  padding-block: 9px;
+}
+.handoff-compare {
+  table-layout: fixed;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.handoff-compare td:last-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.handoff-body details {
+  border-top: 1px solid var(--edge);
+}
+.handoff-body summary {
+  width: 100%;
+  display: flex;
+  padding: 13px var(--pad);
+  font-size: 13px;
+  color: var(--ink);
+}
+@media (max-width: 560px) {
+  .handoff-send {
+    width: 100%;
+  }
+  .handoff-body :is(th, td) {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .handoff-preview .dialog-actions {
+    gap: 6px;
+    padding: 12px 10px;
+  }
+  .handoff-preview .dialog-actions button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+}

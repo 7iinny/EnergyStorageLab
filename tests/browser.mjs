@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { checkExports } from './browser-exports.mjs'
 import { checkBench } from './browser-bench.mjs'
+import { checkBridge, checkFileBridge } from './browser-bridge.mjs'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { strict as assert } from 'node:assert'
@@ -85,6 +86,71 @@ const total = (csv) =>
     .slice(1)
     .reduce((n, row) => n + +row.split(',').at(-1), 0)
     .toFixed(2)
+
+async function checkFileReplay(page) {
+  // WattShift's default three-job day, replayed via job 2. Jobs 1 and 3
+  // already run at 02–06 and 21–24 in both the shift-only and joint plans.
+  const profile = JSON.parse(await download(page, 1))
+  profile.lab.preset = 4
+  profile.lab.hours.forEach((row, h) => {
+    if (h >= 2 && h < 6) row.load += 45
+    if (h >= 21) row.load += 38
+  })
+  profile.task = { earliest: 11, deadline: 16, duration: 5, power: 65 }
+  const cards = page.locator('.job-plans button')
+  const selected = async (i) =>
+    assert.equal(await cards.nth(i).getAttribute('aria-pressed'), 'true')
+  async function applyFile(data, previous) {
+    await page.getByRole('button', { name: '编辑数据' }).click()
+    await page.locator('[type=file]').setInputFiles({
+      name: 'EnergyStorageLab-replay.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)),
+    })
+    await page
+      .locator('.editor .notice')
+      .filter({ hasText: /确认后同时恢复/ })
+      .waitFor()
+    await selected(previous)
+    await page.getByRole('button', { name: '应用数据' }).click()
+  }
+  for (const [strategy, previous, next, cost] of [
+    ['baseline', 3, 1, 1263.53],
+    ['optimal', 0, 3, 1091.97],
+  ]) {
+    await cards.nth(previous).click()
+    await applyFile(
+      { ...profile, strategy, wattshift: { transfer: 'replay', jobCount: 3 } },
+      previous,
+    )
+    await selected(next)
+    assert.equal(total(await download(page, 0)), cost)
+    await page.reload()
+    await selected(next)
+    const report = await download(page, 2)
+    const summary = await page.evaluate((source) => {
+      const doc = new DOMParser().parseFromString(source, 'text/html')
+      const plans = Array.from(doc.querySelectorAll('.policies tbody tr'))
+      return [
+        plans.findIndex((row) => row.getAttribute('aria-current') === 'true'),
+        Number(doc.querySelector('.ledger tfoot td:last-child').textContent),
+      ]
+    }, report)
+    assert.deepEqual(summary, [next, cost])
+    assert.deepEqual(JSON.parse(await download(page, 1)), { ...profile, strategy })
+  }
+  // A regular v1 file or microgrid policy change must preserve a manual choice.
+  await cards.nth(2).click()
+  await applyFile({ ...profile, strategy: 'baseline' }, 2)
+  await selected(2)
+  await page.locator('nav a[href="#lab"]').click()
+  await page.locator('.policy button').last().click()
+  await page.reload()
+  await page.locator('nav a[href="#wattshift"]').click()
+  await selected(2)
+  console.log('PASS offline replay, restored plan, CSV, report and independent grid policy')
+}
+
 try {
   const p = await newPage()
   const get = (css) => p.locator(css)
@@ -273,6 +339,9 @@ try {
   await local.locator('nav a[href="#wattshift"]').click()
   await local.locator('.job-stats').waitFor()
   assert.equal(total(await download(local, 0)), 918.51)
+  await checkFileBridge(local)
+  await checkFileReplay(local)
+  await checkBridge(browser)
   assert.deepEqual(ext, [])
   assert.deepEqual(issues, [])
   console.log('PASS standalone file, no HTTP requests or browser errors')

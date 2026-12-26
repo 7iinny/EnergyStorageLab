@@ -79,8 +79,27 @@ WattShift applies the task **after** scaling the base load. The main simulator a
 
 **Export → Lab report** saves printable HTML with a four-way comparison and 24 hourly rows. Compare uses least-cost dispatch for the ledger. In WattShift, the active plan card determines the report. The separate fixed-start selector inspects one row of the sweep CSV.
 
+## WattShift
+
+在[单任务实验](https://7iinny.github.io/EnergyStorageLab/#wattshift)点 **发送到 WattShift**，在新打开的[独立工作台](https://7iinny.github.io/WattShift/)确认后再应用。发回实验室时，先对照当前参数，展开查看电池与 24 行基础曲线，选择 **确认应用** 或 **保留当前**。
+
+In the [single-job lab](https://7iinny.github.io/EnergyStorageLab/?lang=en#wattshift), choose **Send to WattShift** and confirm in the new tab. On return, review the battery and all 24 unscaled hours. Choose **Apply profile** or **Keep current**.
+
+| 送回方式 / Return mode | 实验室如何计算 / What the lab computes                                                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单项 / Single job      | 只使用选定任务。其他任务与碳参数不参与计算。 / Only the selected job participates. Other jobs and carbon settings are excluded.                                                                                              |
+| 整组复算 / Replay      | 其他任务已叠加到基础负荷，选定任务固定开工。比较电费与折旧，勿重复叠加其他任务。 / Other jobs are already in the base load. The selected start is fixed. Compare electricity and wear costs without adding those jobs again. |
+
+直接接收或导入带 `wattshift` 标记的回放 JSON 后，实验室按储能策略选择结果卡片。无储能回放选中 **仅任务移时**，有储能回放选中 **联合优化**。回放锁定了开工时间，两张卡片分别展示相同排程下停用和启用储能的结果。之后可以手动切换卡片，切换微网策略不会改变该选择。
+
+After you confirm a direct replay or a replay JSON marked with `wattshift`, the lab selects **Shift only** for no storage or **Joint optimum** for storage. Replay fixes the start, so these cards compare the same schedule with storage off or on. You can select another card independently of the microgrid policy.
+
+**离线、弹窗被阻止或 25 秒未连接时**，从实验室点 **导出 → 可复现实验 · JSON**，在 WattShift 点 **导入**。返回时，在 WattShift 点 **EnergyStorageLab → 复算整组排程 → 下载 JSON**，在实验室点 **编辑数据 → 导入 CSV / JSON → 应用数据**。WattShift 的原生实验文件和逐时结果 CSV 不能作为 v1 场景导入。
+
+**Offline, blocked pop-up or no reply after 25 seconds?** Choose **Export → Reproducible inputs · JSON** in the lab and **Import** in WattShift. To return, choose **EnergyStorageLab → Replay all starts → Download JSON** in WattShift, then **Edit data → Import CSV / JSON → Apply data** in the lab. The lab requires a v1 profile. Native WattShift studies and hourly results CSVs are incompatible.
+
 ## 数据留存 · Local data
 
-页面只在本地解析数据。浏览器允许时，微网输入、任务、调度策略、语言和主题保存在该站点的 localStorage，清除站点数据会移除它们。电芯、热导和串并联设置仅在当前页面中保留，刷新会恢复默认值。切换设备、切换地址或使用隐私模式前请保存微网 JSON。共享电脑上避免将敏感负荷记录长期留在浏览器中。
+加载网站需要联网，跨页传递场景使用浏览器内存，不上传或写入网址。实验室不保存或转发 `wattshift` 标记。浏览器允许时，微网输入、任务、调度策略、所选方案卡片、语言和主题保存在该站点的 localStorage，清除站点数据会移除它们。电芯、热导和串并联设置仅在当前页面中保留，刷新会恢复默认值。切换设备、切换地址或使用隐私模式前请保存微网 JSON。共享电脑上避免将敏感负荷记录长期留在浏览器中。
 
-All calculations run locally. Browser storage, when permitted, retains grid inputs, job, strategy, language and theme. Reloading resets cell, cooling and pack settings. Download the grid JSON before changing devices or clearing site data. Avoid leaving sensitive operational records on shared devices.
+Loading the site requires a connection. Profiles travel in browser memory and stay out of requests and URLs. The lab discards the `wattshift` marker. Browser storage, when permitted, retains grid inputs, job, strategy, selected plan card, language and theme. Reloading resets cell, cooling and pack settings. Download the grid JSON before changing devices or clearing site data. Avoid leaving sensitive operational records on shared devices.

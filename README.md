@@ -72,6 +72,8 @@
 
 ## WattShift 能省多少
 
+在[单任务实验](https://7iinny.github.io/EnergyStorageLab/#wattshift)点 **发送到 WattShift**，到[独立工作台](https://7iinny.github.io/WattShift/)确认后，再添加任务、比较碳排。也可以把选定任务或整组排程送回实验室，先预览再决定是否应用。离线版可用 [v1 JSON 交接](docs/data.md#wattshift)。
+
 一项 65 kW 的渲染任务需要连续执行 4 小时，允许在 08:00 至 22:00 之间完成。WattShift 枚举 11 个可行的整点开工时间，每次都重新计算全天最优调度。
 
 | 方案             | 执行时间    | 全天成本（含原负荷） |

@@ -105,7 +105,8 @@ export const effective = (lab: Lab): Scenario => ({
 export function checkHours(data: unknown, t: I18n): Hour[] {
   if (!Array.isArray(data) || data.length !== 24)
     throw Error(t('必须包含 24 行逐时数据。', 'Exactly 24 hourly rows are required.'))
-  return data.map((v, h) => {
+  // Structured-cloned messages can have holes, unlike JSON arrays.
+  return Array.from(data, (v, h) => {
     if (
       !v ||
       typeof v !== 'object' ||
@@ -280,9 +281,62 @@ export function cleanTask(t: Task): Task {
   const { earliest, deadline, duration, power } = t
   return { earliest, deadline, duration, power }
 }
+export interface LabProfile {
+  version: 1
+  lab: Lab
+  task: Task
+  strategy: Strategy
+}
+
+// Keep only the v1 public inputs. The same validation applies to a local file
+// and an in-memory exchange, including custom profiles and unscaled hours.
+export function validProfile(input: unknown, t: I18n): LabProfile {
+  const v = input as LabProfile
+  if (
+    !v ||
+    Array.isArray(v) ||
+    v.version !== 1 ||
+    !validTask(v.task) ||
+    !strategies.includes(v.strategy)
+  )
+    throw Error(
+      t(
+        '请选择 EnergyStorageLab 导出的 v1 场景。',
+        'Choose an exported EnergyStorageLab v1 profile.',
+      ),
+    )
+  return { version: 1, lab: validLab(v.lab, t), task: cleanTask(v.task), strategy: v.strategy }
+}
+
+// Explain the handoff and choose a result card after confirmation. Metadata
+// never changes the simulation inputs or survives the next export.
+export type Transfer = 'single' | 'replay' | null
+export function transferMode(input: unknown): Transfer {
+  const extra = (input as { wattshift?: { transfer?: unknown; jobs?: unknown } } | null)?.wattshift
+  if (extra?.transfer === 'replay') return 'replay'
+  if (extra?.transfer === 'single' || (Array.isArray(extra?.jobs) && extra.jobs.length > 1))
+    return 'single'
+  return null
+}
+export const transferNote = (mode: Exclude<Transfer, null>, t: I18n) =>
+  mode === 'replay'
+    ? t(
+        '其余任务已计入基础负荷，本项固定开工。此处按电费与折旧复算，不优化碳排。',
+        'Other jobs are included in the base load. This job has a fixed start. The replay uses electricity and wear costs without optimizing emissions.',
+      )
+    : t(
+        '只带入一项任务，其他任务和碳参数未参与本次计算。',
+        'Only the selected job is included. Other jobs and carbon settings are excluded from this calculation.',
+      )
 export const cacheKey = 'eslab.v1'
 export function restore() {
-  const initial = { lab: preset(), en: false, strategy: 'optimal' as Strategy, job: task }
+  const initial = {
+    lab: preset(),
+    en: false,
+    strategy: 'optimal' as Strategy,
+    job: task,
+    detail: 3,
+  }
   try {
     const data = JSON.parse(localStorage.getItem(cacheKey) || 'null')
     if (!data) return initial
@@ -293,6 +347,10 @@ export function restore() {
         ? (data.strategy as Strategy)
         : ('optimal' as Strategy),
       job: validTask(data.job) ? cleanTask(data.job) : task,
+      detail:
+        Number.isInteger(data.detail) && data.detail >= 0 && data.detail < 4
+          ? (data.detail as number)
+          : initial.detail,
     }
   } catch {
     return initial

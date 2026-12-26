@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   ArrowDownToLine,
@@ -333,6 +333,7 @@ export const planNames = (t: I18n) => [
 ]
 export function Shift({
   t,
+  handoff,
   job,
   setJob,
   plans,
@@ -341,6 +342,7 @@ export function Shift({
   show,
 }: {
   t: I18n
+  handoff: ReactNode
   job: Task
   setJob: (j: Task) => void
   plans: ShiftResult[]
@@ -362,14 +364,14 @@ export function Shift({
         <div className="panel-heading">
           <h2>
             <Cpu />
-            WattShift <span className="tag">v1</span>
+            WattShift <span className="tag">{t('单任务', 'Single job')}</span>
           </h2>
-          <span className="caption">{t('连续算力任务', 'Continuous compute job')}</span>
+          {handoff}
         </div>
         <p className="muted-copy">
           {t(
-            '在原负荷上新增一项不可中断的渲染任务。比较四组方案，观察延后开工与电池调度如何共同影响全天成本。',
-            'Add an uninterrupted rendering job to your base load. Compare flexible timing and storage against running immediately.',
+            '比较一项连续渲染任务的四种调度方案。要一起安排多项任务或分析碳排，请发送到独立的 WattShift 工作台。',
+            'Compare four schedules for one uninterrupted rendering job. Send it to the WattShift app to schedule multiple jobs or explore emissions.',
           )}
         </p>
         <div className="job-inputs">
