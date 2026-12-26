@@ -29,6 +29,7 @@ import type { Scenario, Simulation, Strategy, Task, ShiftResult } from './core/t
 import { schedule } from './core/wattshift.ts'
 import { simulate } from './core/engine.ts'
 import { Sizing } from './Sizing.tsx'
+import { StartSweep } from './StartSweep.tsx'
 import { Control } from './Controls.tsx'
 
 export function Ledger({ sim, t }: { sim: Simulation; t: I18n }) {
@@ -296,6 +297,7 @@ export function Comparison({
               t={t}
               unit="¥"
               labels={points.map((d) => d.v + '')}
+              axisUnit={vary ? 'kW' : 'kWh'}
               height={164}
               series={[
                 {
@@ -354,16 +356,6 @@ export function Shift({
   const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
   const titles = planNames(t)
   const hours = range(0, 23)
-  const validStarts = range(job.earliest, job.deadline - job.duration)
-  const sweep = useMemo(
-    () =>
-      validStarts.map(
-        (start) =>
-          schedule(scenario, { ...job, earliest: start, deadline: start + job.duration }).simulation
-            .summary.cost,
-      ),
-    [scenario, job],
-  )
   return (
     <>
       <section className="panel shift">
@@ -442,7 +434,7 @@ export function Shift({
           </div>
           <div>
             <BatteryCharging />
-            <span>{t('移时后再加储能', 'Storage after shifting')}</span>
+            <span>{t('比仅移时多省', 'Extra vs. shift only')}</span>
             <b>{money(bill(1) - bill(3))}</b>
           </div>
         </div>
@@ -522,28 +514,13 @@ export function Shift({
           ]}
         />
       </section>
-      <section className="panel chart-panel">
-        <div className="panel-heading">
-          <h2>{t('不同开工时刻的最优成本', 'Cost by feasible start')}</h2>
-          <span className="tag">
-            {sweep.length} {t('种方案', 'starts')}
-          </span>
-        </div>
-        <Plot
-          t={t}
-          unit="¥"
-          height={150}
-          labels={validStarts.map(time)}
-          series={[
-            {
-              label: t('含储能的全天成本', 'Day cost with battery'),
-              data: sweep,
-              color: colors.optimal,
-              style: 'bar',
-            },
-          ]}
-        />
-      </section>
+      <StartSweep
+        t={t}
+        scenario={scenario}
+        job={job}
+        shiftOnly={plans[1].start}
+        best={best.start}
+      />
       <Ledger t={t} sim={chosen.simulation} />
     </>
   )

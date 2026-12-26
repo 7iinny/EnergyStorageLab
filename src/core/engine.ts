@@ -35,7 +35,7 @@ function heuristic(s: Scenario, usable: number, tou: boolean): number[] {
   const prices = s.hours.map((h) => h.price)
   const low = Math.min(...prices)
   const high = Math.max(...prices)
-  const buyAtLow = tou && cheaper(low, (high - wear) * r)
+  const buyAtLow = tou && cheaper(low, (high - wear) * r, wear * r)
   let stored = 0
   const changes = s.hours.map(({ load, pv, price }) => {
     const demand = Math.max(0, load - pv)
@@ -58,10 +58,11 @@ function heuristic(s: Scenario, usable: number, tou: boolean): number[] {
   return changes
 }
 
-// Treat differences of a few floating-point units as ties, including a
-// nominally break-even trade after multiplying by the round-trip efficiency.
-function cheaper(a: number, b: number): boolean {
-  return b - a > 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b))
+// A net discharge value can be tiny after subtracting nearly equal tariffs
+// and wear. Include the scaled wear in that comparison, without an absolute
+// price floor that would hide profitable trades at small monetary scales.
+function cheaper(a: number, b: number, scaledWear = 0): boolean {
+  return b - a > 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b), scaledWear)
 }
 
 interface Segment {
@@ -75,17 +76,18 @@ interface Segment {
 // prefer otherwise curtailed generation. All slopes are scaled by r.
 const priority = { defer: 0, solar: 1, grid: 2 }
 
-function compareSegments(a: Segment, b: Segment): number {
+function compareSegments(a: Segment, b: Segment, scaledWear: number): number {
   // A deferred discharge is priced via multiplication, whereas a grid
   // charge uses the quoted tariff. Compare those on the same terms as a trade.
   if (a.kind === b.kind) return a.slope - b.slope
-  if (cheaper(a.slope, b.slope)) return -1
-  if (cheaper(b.slope, a.slope)) return 1
+  if (cheaper(a.slope, b.slope, scaledWear)) return -1
+  if (cheaper(b.slope, a.slope, scaledWear)) return 1
   return priority[a.kind] - priority[b.kind]
 }
 
 function optimal(s: Scenario, usable: number): number[] {
   const { power, efficiency: r, wear } = s.battery
+  const scaledWear = wear * r
   const changes = s.hours.map(() => 0)
   let curve: Segment[] = []
 
@@ -96,7 +98,7 @@ function optimal(s: Scenario, usable: number): number[] {
     let demand = Math.min(power, Math.max(0, load - pv))
     const value = (price - wear) * r
     for (const segment of curve) {
-      if (!demand || !cheaper(segment.slope, value)) break
+      if (!demand || !cheaper(segment.slope, value, scaledWear)) break
       const used = Math.min(segment.amount, demand)
       // The tag recovers the optimal action while consuming the segment:
       // increase a prior charge or undo a cheaper prior discharge.
@@ -116,7 +118,7 @@ function optimal(s: Scenario, usable: number): number[] {
     if (solar < power) {
       curve.push({ hour, amount: (power - solar) * r, slope: price, kind: 'grid' })
     }
-    curve.sort(compareSegments)
+    curve.sort((a, b) => compareSegments(a, b, scaledWear))
 
     // Restrict the Bellman function to the battery's accessible capacity.
     let room = usable

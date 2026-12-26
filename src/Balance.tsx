@@ -23,6 +23,9 @@ export function Balance({
     solarCharge = Math.min(r.charge, r.pv - self)
   const fromGrid = Math.max(0, r.load - self - r.discharge)
   const energy = (v: number) => fmt(v, 3) + ' kWh'
+  // Keep rounding of each displayed quantity below a tenth of a cent.
+  const costQuantity = (value: number, rate: number) =>
+    fmt(value, Math.max(3, Math.ceil(Math.log10(Math.max(rate, 1) * 500))))
   const eta = Math.sqrt(battery.efficiency)
   const rows = [
     { from: t('光伏', 'PV'), to: t('负荷', 'Load'), n: self, c: colors.pv },
@@ -102,8 +105,8 @@ export function Balance({
           )}
         </p>
         <code>
-          {fmt(r.grid, 3)} × {+r.price.toFixed(6)} + {fmt(r.discharge, 3)} ×{' '}
-          {+battery.wear.toFixed(6)} ≈ {money(r.cost)}
+          {costQuantity(r.grid, r.price)} × {r.price} + {costQuantity(r.discharge, battery.wear)} ×{' '}
+          {battery.wear} ≈ {money(r.cost)}
         </code>
         <p className="caption">
           {t(

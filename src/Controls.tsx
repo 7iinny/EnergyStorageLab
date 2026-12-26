@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, CSSProperties } from 'react'
 import {
   ArrowDownToLine,
@@ -240,7 +240,7 @@ export function Dialog({
   kind?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     return () => d.close()
@@ -291,16 +291,39 @@ export function Editor({
 }) {
   const toDraft = (v: Lab) => v.hours.map((h) => [h.load, h.pv, h.price].map(String))
   const [draft, change] = useState(() => toDraft(lab))
-  const [msg, error] = useState(''),
-    [info, notify] = useState('')
-  const [file, setFile] = useState<{ lab: Lab; task?: Task; strategy?: Strategy } | null>(null)
+  type Profile = { lab: Lab; task?: Task; strategy?: Strategy }
+  const [msg, error] = useState('')
+  const [file, setFile] = useState<Profile | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [invalidImport, block] = useState(false)
+  const [invalidImport, block] = useState('')
+  const [reading, setReading] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
+  const readId = useRef(0)
+  // A late file read must never replace a newer draft, paste or file selection.
+  useLayoutEffect(
+    () => () => {
+      readId.current++
+    },
+    [],
+  )
+  const stopReading = () => {
+    readId.current++
+    setReading(false)
+  }
+  const labels = [t('负荷', 'load'), t('光伏', 'pv'), t('电价', 'price')]
+  const info = file?.task
+    ? t(
+        '确认后同时恢复电池、倍率、策略和任务。',
+        'Applying also restores battery, scaling, strategy and task.',
+      )
+    : file
+      ? t(
+          '已读取 24 行，应用后两个倍率均为 100%。',
+          '24 rows read. Both scales will reset to 100%.',
+        )
+      : ''
   const importText = (text: string) => {
-    error('')
-    notify('')
-    block(true)
+    let next: Profile
     try {
       if (text.trim().startsWith('{')) {
         const data = JSON.parse(text)
@@ -311,31 +334,24 @@ export function Editor({
               'Choose an exported EnergyStorageLab v1 profile.',
             ),
           )
-        const value = validLab(data.lab, t)
-        setFile({ lab: value, task: cleanTask(data.task), strategy: data.strategy })
-        change(toDraft(value))
-        notify(
-          t(
-            '确认后同时恢复电池、倍率、策略和任务。',
-            'Applying also restores battery, scaling, strategy and task.',
-          ),
-        )
+        next = { lab: validLab(data.lab, t), task: cleanTask(data.task), strategy: data.strategy }
       } else {
-        const value = { ...lab, hours: decodeCSV(text, t), pvScale: 1, loadScale: 1, preset: 4 }
-        setFile({ lab: value })
-        change(toDraft(value))
-        notify(
-          t(
-            '已读取 24 行，应用后两个倍率均为 100%。',
-            '24 rows read. Both scales will reset to 100%.',
-          ),
-        )
+        next = { lab: { ...lab, hours: decodeCSV(text, t), pvScale: 1, loadScale: 1, preset: 4 } }
       }
-      setDirty(false)
-      block(false)
     } catch (e) {
-      error(e instanceof SyntaxError ? t('JSON 格式有误。', 'Invalid JSON.') : (e as Error).message)
+      block(e instanceof SyntaxError ? t('JSON 格式有误。', 'Invalid JSON.') : (e as Error).message)
+      return
     }
+    block('')
+    if (
+      (dirty || file) &&
+      !confirm(t('用新数据替换尚未应用的草稿？', 'Replace your unapplied draft with the new data?'))
+    )
+      return
+    setFile(next)
+    change(toDraft(next.lab))
+    setDirty(false)
+    error('')
   }
   const save = () => {
     try {
@@ -348,6 +364,7 @@ export function Editor({
     }
   }
   const close = () => {
+    stopReading()
     if (!(dirty || file) || confirm(t('放弃未应用的更改？', 'Discard unapplied edits?'))) onClose()
   }
   return (
@@ -371,13 +388,18 @@ export function Editor({
             const f = e.target.files?.[0]
             e.target.value = ''
             if (!f) return
-            block(true)
+            stopReading()
             if (f.size > 1024 * 1024)
-              return error(t('文件不能超过 1 MB。', 'Maximum file size is 1 MB.'))
+              return block(t('文件不能超过 1 MB。', 'Maximum file size is 1 MB.'))
+            const id = readId.current
+            setReading(true)
             try {
-              importText(await f.text())
+              const text = await f.text()
+              if (id === readId.current) importText(text)
             } catch {
-              error(t('无法读取文件。', 'Cannot read file.'))
+              if (id === readId.current) block(t('无法读取文件。', 'Cannot read file.'))
+            } finally {
+              if (id === readId.current) setReading(false)
             }
           }}
         />
@@ -394,6 +416,7 @@ export function Editor({
           const s = e.clipboardData.getData('text')
           if (s.trim().includes('\n')) {
             e.preventDefault()
+            stopReading()
             importText(s)
           }
         }}
@@ -418,8 +441,9 @@ export function Editor({
                       min="0"
                       step="any"
                       value={v}
-                      aria-label={time(i) + ' ' + ['load', 'pv', 'price'][j]}
+                      aria-label={time(i) + ' ' + labels[j]}
                       onChange={(e) => {
+                        stopReading()
                         const next = draft.map((r) => [...r])
                         next[i][j] = e.target.value
                         change(next)
@@ -434,18 +458,17 @@ export function Editor({
           </tbody>
         </table>
       </div>
-      {invalidImport ? (
+      {reading ? (
+        <p role="status" className="notice">
+          {t(
+            '正在读取文件，编辑表格将停止读取。',
+            'Reading file. Editing a cell cancels this import.',
+          )}
+        </p>
+      ) : invalidImport ? (
         <div className="error" role="alert">
-          {msg}{' '}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              block(false)
-              error('')
-              if (file) notify(t('保留前一份已读取的文件。', 'Keeping the previous valid import.'))
-            }}
-          >
+          {invalidImport}{' '}
+          <button type="button" className="btn" onClick={() => block('')}>
             {t('忽略失败的导入', 'Dismiss failed import')}
           </button>
         </div>
@@ -454,13 +477,15 @@ export function Editor({
           {msg}
         </p>
       ) : info ? (
-        <p className="notice">{info}</p>
+        <p className="notice" role="status">
+          {info}
+        </p>
       ) : null}
       <div className="dialog-actions">
         <button className="btn" onClick={close}>
           {t('取消', 'Cancel')}
         </button>
-        <button className="btn primary" disabled={invalidImport} onClick={save}>
+        <button className="btn primary" disabled={reading || !!invalidImport} onClick={save}>
           <Check />
           {t('应用数据', 'Apply data')}
         </button>
@@ -505,8 +530,8 @@ export function Guide({ t, onClose }: { t: I18n; onClose: () => void }) {
           </li>
           <li>
             {t(
-              '峰谷套利：优先储存余光，若价差能覆盖损耗和折旧，在最低价补电，最高价放电。',
-              'Time of use stores surplus PV and buys at the minimum price if the spread covers losses and wear. Discharge is reserved for the maximum price.',
+              '峰谷套利会在有剩余容量时储存余光。若价差能覆盖损耗和折旧，就在最低价补电。只在最高价且电价高于折旧时放电。',
+              'Time of use stores surplus PV when space permits. It buys at the lowest tariff if the spread covers losses and wear, and discharges only at the highest tariff when it exceeds wear.',
             )}
           </li>
           <li>

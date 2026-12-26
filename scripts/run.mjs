@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { simulate } from '../src/core/engine.ts'
 import { schedule } from '../src/core/wattshift.ts'
+import { scanStarts, startCSV } from '../src/core/sweep.ts'
 import {
   decodeCSV,
   effective,
@@ -22,13 +23,16 @@ Use - for stdin. Omit FILE to run the industrial park example.
   -s, --strategy NAME  ${strategies.join(' | ')}
                        Defaults to the saved strategy, otherwise optimal.
       --wattshift      Schedule the saved job (default strategy: optimal).
-      --csv            Print the 24 hourly result rows as CSV instead of JSON.
+      --sweep          Compare no storage vs least cost at each feasible start.
+                       Cannot combine with --strategy, --profile or --wattshift.
+      --csv            Output CSV: one row per start for --sweep, else 24 hours.
       --profile        Print reusable web input JSON, without simulating.
   -h, --help           Show this help.
 
 Examples:
   node scripts/run.mjs --strategy solar examples/park.csv
   node scripts/run.mjs --wattshift examples/park.json
+  node scripts/run.mjs --sweep --csv examples/park.json
   node scripts/run.mjs --profile | node scripts/run.mjs - --csv
 `
 
@@ -49,6 +53,7 @@ function options() {
       options: {
         strategy: { type: 'string', short: 's' },
         wattshift: { type: 'boolean' },
+        sweep: { type: 'boolean' },
         csv: { type: 'boolean' },
         profile: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -65,6 +70,9 @@ function options() {
   if (new Set(names).size !== names.length) throw new InputError('Each option may be used once.')
   if (values.strategy !== undefined && !strategies.includes(values.strategy)) {
     throw new InputError(`Choose --strategy from ${strategies.join(', ')}.`)
+  }
+  if (values.sweep && (values.strategy !== undefined || values.profile || values.wattshift)) {
+    throw new InputError('--sweep cannot be combined with --strategy, --profile or --wattshift.')
   }
   if (values.profile && (values.csv || values.wattshift)) {
     throw new InputError('--profile cannot be combined with --csv or --wattshift.')
@@ -132,6 +140,10 @@ async function main() {
     return process.stdout.write(JSON.stringify({ ...profile, strategy }) + '\n')
   }
   const scenario = effective(profile.lab)
+  if (args.sweep) {
+    const rows = scanStarts(scenario, profile.task)
+    return process.stdout.write(args.csv ? startCSV(rows) + '\r\n' : JSON.stringify(rows) + '\n')
+  }
   const result = args.wattshift
     ? schedule(scenario, profile.task, strategy)
     : simulate(scenario, strategy)

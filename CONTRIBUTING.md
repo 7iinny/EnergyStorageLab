@@ -17,6 +17,7 @@ Node 24 and pnpm 11 are required for the full build. Browser tests default to Mi
 
 - Keep physics and optimization in **src/core** with no DOM or package dependencies. Add analytical cases for boundary behavior. Check energy balance hour by hour and ensure identical initial and terminal reserves.
 - Run the [independent SciPy comparison](verification/README.md) for changes to dispatch or battery accounting. Include the random seed for any failure.
+- For cell, pack or heat changes, run `python verification/verify_cells.py` and include an example with units. State whether the comparison fixes elapsed time, SOC or total charge.
 - Keep English and Chinese strings together. Check 320 px and desktop widths. Include keyboard and reduced-motion behavior for new interactions.
 - Use the existing Prettier configuration. Refresh static screenshots with `pnpm screenshots` after a production build if the relevant UI changes.
 

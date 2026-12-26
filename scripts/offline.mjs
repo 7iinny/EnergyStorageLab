@@ -8,11 +8,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const load = (file) => readFile(join(root, file), 'utf8')
 const require = createRequire(import.meta.url)
 const dom = createRequire(require.resolve('react-dom'))
+const shape = createRequire(require.resolve('d3-shape'))
 const components = [
   ['react', require.resolve('react')],
   ['react-dom', require.resolve('react-dom')],
   ['scheduler', dom.resolve('scheduler')],
   ['lucide-react', require.resolve('lucide-react/package.json')],
+  ['@radix-ui/colors', require.resolve('@radix-ui/colors')],
+  ['IBM Plex Sans', require.resolve('@fontsource-variable/ibm-plex-sans/package.json')],
+  ['d3-shape', join(dirname(require.resolve('d3-shape')), '..', 'package.json')],
+  ['d3-path', join(dirname(shape.resolve('d3-path')), '..', 'package.json')],
 ]
 const notices = [await load('LICENSE')]
 for (const [name, entry] of components) {
@@ -28,6 +33,15 @@ const tag = /<script [^>]*src="([^"]+)"[^>]*><\/script>/,
 if (!tag.test(doc) || !style.test(doc)) throw Error('Expected a single Vite entry and stylesheet.')
 const js = await load('dist/' + tag.exec(doc)[1])
 const css = await load('dist/' + style.exec(doc)[1])
+// Before inlining JS, since it includes a separate report HTML document.
+// Preserve the original license text including double hyphens.
+doc = doc.replace(
+  '</body>',
+  () =>
+    '<pre hidden id="licenses">' +
+    disclaimer.replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
+    '</pre>\n</body>',
+)
 doc = doc
   .replace(style, () => '<style>' + css + '</style>')
   .replace(
@@ -35,9 +49,12 @@ doc = doc
     () => '<script type="module">' + js.replaceAll('</script', '<\\/script') + '</script>',
   )
   .replaceAll('./mark.svg', svg)
-if (/(?:src|href)="\.\/assets\//.test(doc) || !doc.includes(svg))
+if (
+  /(?:src|href)="\.\/assets\//.test(doc) ||
+  !doc.includes(svg) ||
+  /url\(["']?(?!data:)[^)]*\.woff/.test(css)
+)
   throw Error('Unresolved local asset')
-doc += '\n<!--\n' + disclaimer.replaceAll('--', '—') + '\n-->\n'
 await mkdir(join(root, 'release'), { recursive: true })
 const artifact = 'EnergyStorageLab.html'
 const digest = createHash('sha256').update(doc, 'utf8').digest('hex')

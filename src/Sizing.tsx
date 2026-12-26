@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpRight } from 'lucide-react'
 import type { Scenario } from './core/types.ts'
 import { ratings, scanSizes } from './core/sizing.ts'
@@ -27,6 +27,35 @@ export function Sizing({
     best = Math.max(0, ...grid.flat().map((s) => s.savings))
   const gainX = x < xs.length - 1 ? grid[y][x + 1].savings - selected.savings : null
   const gainY = y < ys.length - 1 ? grid[y + 1][x].savings - selected.savings : null
+  const viewport = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = viewport.current!
+    const leftHeader = box.querySelector('th')!
+    // A sticky header can cover the focused cell when tabbing backwards.
+    // Pan only the matrix. Moving focus alone never changes the selection.
+    const keepCellVisible = () => {
+      if (box.scrollWidth <= box.clientWidth) return
+      const button =
+        box.querySelector('button:focus-visible') ?? box.querySelector('button[aria-pressed=true]')!
+      const bounds = box.getBoundingClientRect()
+      const cell = button.getBoundingClientRect()
+      const gutter =
+        getComputedStyle(leftHeader).position === 'sticky'
+          ? leftHeader.getBoundingClientRect().width + 4
+          : 0
+      if (cell.left < bounds.left + gutter || cell.right > bounds.right) {
+        box.scrollLeft += (cell.left + cell.right - bounds.left - bounds.right - gutter) / 2
+      }
+    }
+    const resize = new ResizeObserver(keepCellVisible)
+    resize.observe(box)
+    box.addEventListener('focusin', keepCellVisible)
+    keepCellVisible()
+    return () => {
+      box.removeEventListener('focusin', keepCellVisible)
+      resize.disconnect()
+    }
+  }, [x, y])
   const save = () =>
     download(
       'sizing.csv',
@@ -55,7 +84,10 @@ export function Sizing({
           CSV
         </button>
       </div>
-      <div className="table-wrap">
+      <span className="pan-tip caption">
+        {t('左右滑动查看更多容量 →', 'Swipe to see more sizes →')}
+      </span>
+      <div className="table-wrap" ref={viewport}>
         <table aria-label={t('容量与功率联合扫描', 'Capacity and power sweep')} className="matrix">
           <thead>
             <tr>

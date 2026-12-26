@@ -1,12 +1,23 @@
 import { simulate, validateScenario } from './engine.ts'
 import type { Scenario, ShiftResult, Strategy, Task } from './types.ts'
 
-/**
- * Schedule one non-interruptible load against the total cost of the full day.
- * The end of the time window is exclusive. Equal costs keep the earliest start.
- */
-export function schedule(s: Scenario, task: Task, strategy: Strategy = 'optimal'): ShiftResult {
-  validateScenario(s)
+function lowerCost(trial: ShiftResult, best: ShiftResult): boolean {
+  const saving = best.simulation.summary.cost - trial.simulation.summary.cost
+  if (saving <= 0) return false
+  // The bill itself covers summation error. Net imports can also round to a
+  // tiny positive number when PV or discharge covers the whole load. Only
+  // include intervals with different imports, and keep the local price scale.
+  let tolerance = 32 * Number.EPSILON * best.simulation.summary.cost
+  for (const row of best.simulation.rows) {
+    const other = trial.simulation.rows[row.hour]
+    if (row.grid === other.grid) continue
+    const scale = Math.max(row.load, row.charge, other.load, other.charge)
+    tolerance += 4 * Number.EPSILON * row.price * scale
+  }
+  return saving > tolerance
+}
+
+export function validateTask(task: Task): void {
   if (
     !Number.isInteger(task?.earliest) ||
     !Number.isInteger(task.deadline) ||
@@ -23,6 +34,15 @@ export function schedule(s: Scenario, task: Task, strategy: Strategy = 'optimal'
   if (!Number.isFinite(task.power) || task.power <= 0) {
     throw new RangeError('Task power must be finite and positive')
   }
+}
+
+/**
+ * Schedule one non-interruptible load against the total cost of the full day.
+ * The end of the time window is exclusive. Equal costs keep the earliest start.
+ */
+export function schedule(s: Scenario, task: Task, strategy: Strategy = 'optimal'): ShiftResult {
+  validateScenario(s)
+  validateTask(task)
 
   function candidate(start: number): ShiftResult {
     const hours = s.hours.map((hour, t) =>
@@ -38,9 +58,7 @@ export function schedule(s: Scenario, task: Task, strategy: Strategy = 'optimal'
   let best = candidate(task.earliest)
   for (let start = task.earliest + 1; start + task.duration <= task.deadline; start++) {
     const next = candidate(start)
-    const cost = best.simulation.summary.cost
-    // Ignore round-off from different summation orders on equal-cost days.
-    if (cost - next.simulation.summary.cost > 32 * Number.EPSILON * cost) best = next
+    if (lowerCost(next, best)) best = next
   }
   return best
 }

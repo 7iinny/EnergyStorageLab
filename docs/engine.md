@@ -24,11 +24,12 @@ node --test tests/engine.test.mjs
 
 ## API
 
-以下代码可在仓库根目录的 `.mjs` 中运行。嵌入其他应用时只需 [类型定义](../src/core/types.ts)、[调度引擎](../src/core/engine.ts) 和 [WattShift](../src/core/wattshift.ts) 三个文件。
+以下代码可在仓库根目录的 `.mjs` 中运行。调度和任务选时需要 [类型定义](../src/core/types.ts)、[调度引擎](../src/core/engine.ts) 和 [WattShift](../src/core/wattshift.ts)。逐一比较固定开工时刻时，另需 [sweep.ts](../src/core/sweep.ts)。
 
 ```js
 import { compare, simulate, validateScenario } from './src/core/engine.ts'
 import { schedule } from './src/core/wattshift.ts'
+import { scanStarts } from './src/core/sweep.ts'
 
 const scenario = {
   hours: Array.from({ length: 24 }, (_, h) => ({
@@ -46,16 +47,22 @@ const job = { earliest: 8, deadline: 22, duration: 4, power: 2 }
 const best = schedule(scenario, job)
 console.log(plans.optimal.summary.cost, solar.summary.curtailed)
 console.log(best.start, best.simulation.summary.cost, best.simulation.rows[best.start])
+for (const { start, baseline, optimal } of scanStarts(scenario, job)) {
+  console.log(start, baseline.cost, optimal.cost, baseline.cost - optimal.cost)
+}
 ```
 
 | 函数                                      | 返回值                                                        |
 | ----------------------------------------- | ------------------------------------------------------------- |
 | `validateScenario(s)`                     | 合法时返回 `undefined`，发现无效字段时抛错。                  |
+| `validateTask(task)`                      | 校验任务的时间窗口、时长和功率，合法时返回 `undefined`。      |
 | `simulate(s, strategy)`                   | 一个 `{ strategy, rows, summary }`。                          |
 | `compare(s)`                              | 以 `baseline`、`solar`、`tou`、`optimal` 为键的四份模拟结果。 |
 | `schedule(s, task, strategy = 'optimal')` | `{ start, task, simulation }`，模拟记录中的 `load` 已含任务。 |
+| `scanStarts(s, task)`                     | 按开工时间升序返回 `{ start, end, baseline, optimal }` 数组。 |
+| `startCSV(rows)`                          | 把 `scanStarts` 的结果转成含表头的 CSV 字符串。               |
 
-四个函数均为同步调用，不修改传入对象。求解和排程入口会自动验证场景。
+这些函数均为同步调用，不修改传入对象。求解和排程入口会自动验证场景，`schedule` 和 `scanStarts` 还会校验任务。
 
 ### 输入与单位
 
@@ -125,12 +132,36 @@ Fₜ₊₁(y) = min { Fₜ(x) + gₜ(u) | x + u = y }，0 ≤ y ≤ U
 
 代码同时保存库存为 0 的最优计划和带来源小时的斜率段。每遇到新负荷，消耗比本次放电价值便宜的旧段，并按标签增加较早的充电或撤销较早的放电。当前已放出的量又成为以后可撤销的段。这样每次合并都能维护一个可行计划，最终读出 F₂₄(0) 对应的动作，无需储能量分格。
 
-斜率相等时，撤销已有放电优先于新增充电。当前放电与旧充电恰好收支相抵时保持闲置。因为初末库存相等，最少放电同时意味着最少总吞吐。求解使用双精度浮点数，边际价格比较对相对误差约 `8 × Number.EPSILON` 的差异按平价处理。每小时最多新增三个斜率段，当前实现逐小时排序，T 个时段的时间上界为 O(T² log T)，额外空间为 O(T)。
+每小时最多新增三个斜率段，当前实现逐小时排序，T 个时段的时间上界为 O(T² log T)，额外空间为 O(T)。
+
+### 如何处理收支相抵的交易
+
+`optimal` 不为恰好回本的交易新增充放电。若多个来源的边际成本相同，优先把已有放电推迟到放电价值更高的时段，其次使用余光，最后才从电网充电。首尾库存相等且效率固定，因此少放电也意味着更少的充放电总量。同成本的方案仍可能有不同的购电峰值。
+
+记 `ε = Number.EPSILON ≈ 2.22 × 10⁻¹⁶`。设 a 为上表中的充电成本或推迟放电的机会成本，b 为当前放电价值 `r × (p − w)`。两者均使用表中已乘 r 的斜率。只有满足下式，调度器才认定这笔交易能降低成本。
+
+```text
+b − a > 8 × ε × max(|a|, |b|, r × w)
+```
+
+`tou` 判断是否允许谷价购电时也用此式，取 a 为最低价、p 为最高价。`optimal` 排序时对不同来源的斜率使用同样的容差，同类斜率直接按数值排序。例如往返效率为 100%，谷价 0.01、峰价 2.02、折旧 2.01 元/kWh，刚好回本。双精度计算的 `2.02 − 2.01` 略大于 `0.01`，计入 `r × w` 可以避免这次多余循环。
 
 ## 任务选时与边界
 
 `task` 包含整数小时 `earliest`、`deadline`、`duration` 和正的定功率 `power`（kW）。须满足 `0 ≤ earliest < earliest + duration ≤ deadline ≤ 24`。截止时刻不占用，例如 22 点开工的 2 小时任务可在 24 点完成。
 
-WattShift 依次检查从 `earliest` 到 `deadline − duration` 的所有整数开工时刻。每次把任务叠加到原始负荷，重新调度一整天，保留总成本最低的方案。平价时选择最早开工，比较时容忍相对误差 `32 × Number.EPSILON`。默认策略下，枚举覆盖所有可行开工时间，每次储能子问题也取得连续最优解。传入其他策略时，比较的是该策略下的任务方案。
+`schedule` 从 `earliest` 到 `deadline − duration` 依次枚举所有可行的整点开工时间。每次都把任务叠加到原负荷，重新调度一整天。默认的 `optimal` 同时优化任务选时和储能调度。传入其他策略时，只在该策略下选择开工时刻。
+
+**同价时保留较早的开工时刻。** 记 B 为当前入选方案的全天成本，A 为新方案的全天成本。D 是两方案购电功率不同的时段集合，pₜ 为时段电价，Mₜ 取该时段两方案的负荷和充电功率四个数中的最大值。仅当下式成立时才换成较晚的方案。
+
+```text
+B − A > 32 × ε × B + 4 × ε × Σ(t ∈ D) [pₜ × Mₜ × 1 h]
+```
+
+第一项考虑全天求和的舍入误差，第二项考虑负荷与供电相减产生的微小余数，即使全天成本接近零也适用。程序比较未取整的金额，界面四舍五入后显示相同的方案仍可能分出高低。落在浮点容差内的真实差异也会按平价处理。
+
+**固定开工和重新选时的区别。** `scanStarts` 每行固定同一任务的起止时刻，`baseline` 和 `optimal` 分别是无储能与成本最优调度的全天汇总。同行的 `baseline.cost − optimal.cost` 是该开工时刻单靠储能省下的金额，对应 CSV 的 `savings_cny`。两列各自选时后再相减，结果可能还包含调整开工时间的收益。
+
+例如切换到居民社区，保留默认电池和开头的渲染任务。仅移时选择 11:00 开工，全天成本 909.94 元。固定 11:00 加入储能，成本降至 733.05 元，节省 176.89 元。联合优化改选 10:00，成本降至 726.58 元，比仅移时多省 183.36 元。
 
 模型限于单日、单个不可中断任务、已知输入和固定效率。成本中未计需量费、上网收益、设备购置费或预测偏差。购电峰值用于观察，不参与目标函数。多天联动、任务抢占和实时设备控制需要另建模型。

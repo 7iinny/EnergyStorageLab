@@ -6,7 +6,9 @@
 
 ## 从默认场景开始
 
-1. 从[项目首页](../README.md)进入实验室。若在本地运行，准备 Node.js 24 和 pnpm 11，在仓库根目录执行以下命令，打开终端打印的本地地址。
+![园区一天中五个时段的能量流变化](images/flow.webp)
+
+1. 打开[微网调度](https://7iinny.github.io/EnergyStorageLab/#lab)。想先从电芯开始，可做[恒流实验](cell.md)、[温升实验](thermal.md)和[串并联实验](pack.md)。若在本地运行，准备 Node.js 24 和 pnpm 11，在仓库根目录执行以下命令，打开终端打印的本地地址。
 
    ```sh
    pnpm install --frozen-lockfile
@@ -14,7 +16,7 @@
    ```
 
 2. 浏览器会记住上次的输入。若有需要保留的实验，先点 **导出 → 可复现实验 · JSON**。窄屏下点 **参数** 展开设置。
-3. 进入 **调度实验室**，选择 **工商业园区**，点 **实验参数 → 重置**，选 **成本最优**。核对容量 240 kWh、充放电功率 80 kW、往返效率 90%、放电折旧 0.12 元/kWh、可用电量范围 10%–90%，光伏和负荷倍率均为 100%。
+3. 进入 **微网调度**，选择 **工商业园区**，点 **实验参数 → 重置**，选 **成本最优**。核对容量 240 kWh、充放电功率 80 kW、往返效率 90%、放电折旧 0.12 元/kWh、可用电量范围 10%–90%，光伏和负荷倍率均为 100%。
 
 后文的“恢复园区默认值”指重复第 3 步。切换场景会保留电池参数。**重置** 只还原电池与倍率，手改的逐时曲线和 WattShift 任务需单独恢复。修改数字后按 Enter 或点输入框外提交。
 
@@ -29,7 +31,7 @@
 | 峰谷套利 |         889.93 |       868.07 |          21.86 |          116.0 |      81.1% |
 | 成本最优 |         805.17 |       774.07 |          31.10 |          116.0 |      97.8% |
 
-点表格中的 **成本最优** 回到调度实验室，展开 **逐时能量与成本明细**。每行覆盖 1 小时。
+点表格中的 **成本最优** 回到微网调度，展开 **逐时能量与成本明细**。每行覆盖 1 小时。
 
 - **12:00** 光伏发了 184 kWh，负荷用掉 102 kWh。剩下 82 kWh 中，电池受功率上限约束只能充入 80 kWh，另有 2 kWh 弃光。
 - **18:00** 负荷为 155 kWh，光伏供给 5 kWh，电池放出 80 kWh，还需购电 70 kWh。该小时成本为 `70 × 1.28 + 80 × 0.12 = 99.20` 元。
@@ -40,11 +42,11 @@
 
 恢复园区默认值。下面每次只改一个参数，记录结果后点 **重置**。
 
-| 操作                         | 查看位置              | 实测结果                                                                 |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------------ |
-| 把 **电池容量** 设为 0 kWh   | 策略对比              | 四种策略均为 1,034.43 元，峰值均为 150.0 kW。                            |
-| 把 **电池容量** 设为 480 kWh | 策略对比 → 成本最优   | 成本降至 677.35 元，光伏利用率升至 99.8%。                               |
-| 把 **往返效率** 设为 75%     | 调度实验室 → 成本最优 | 成本升至 829.23 元，光伏利用率为 99.4%，弃光 7.3 kWh，总损耗 81.09 kWh。 |
+| 操作                         | 查看位置            | 实测结果                                                                 |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------ |
+| 把 **电池容量** 设为 0 kWh   | 策略对比            | 四种策略均为 1,034.43 元，峰值均为 150.0 kW。                            |
+| 把 **电池容量** 设为 480 kWh | 策略对比 → 成本最优 | 成本降至 677.35 元，光伏利用率升至 99.8%。                               |
+| 把 **往返效率** 设为 75%     | 微网调度 → 成本最优 | 成本升至 829.23 元，光伏利用率为 99.4%，弃光 7.3 kWh，总损耗 81.09 kWh。 |
 
 扩容的增量收益要和原有 240 kWh 电池比较，得到 `805.17 − 677.35 = 127.82` 元/天。这个数只描述该日，尚未扣除扩容投资。
 
@@ -81,7 +83,7 @@
 
 ## 6. 只改一小时电价，核对全天差额
 
-1. 恢复园区默认值，点 **编辑数据**。只把 **18:00** 行的电价从 **1.28** 改为 **2.00**，点 **应用数据**。
+1. 回到 **微网调度**，恢复园区默认值，选择 **成本最优**，点 **编辑数据**。只把 **18:00** 行的电价从 **1.28** 改为 **2.00**，点 **应用数据**。
 2. 看 **成本最优** 的逐时明细。18:00 仍购电 70 kWh，该小时成本从 99.20 变为 149.60 元。全天成本从 805.17 变为 **855.57 元**，差额刚好是 `70 × (2.00 − 1.28) = 50.40` 元。
 3. 打开 **策略对比**。无储能全天成本也升至 **1,142.43 元**。此时储能相对新基准节省 **286.86 元**。电价上涨使两种方案都更贵，无储能方案受影响更大。
 
@@ -91,11 +93,11 @@
 
 ## English quick run
 
-Open the [app](../README.md) or run the setup commands above. Select **EN**. To start each experiment, choose **Industrial park**, click **Reset** in **Parameters**, then select **Least cost** in **Simulator**. Reset keeps custom hourly data and the WattShift job. Press Enter after editing a number. Amounts below are daily costs in CNY, including wear.
+Open the [microgrid](https://7iinny.github.io/EnergyStorageLab/?lang=en#lab) or run the commands above and select **EN → Microgrid**. To start each experiment, choose **Industrial park**, click **Reset** in **Parameters**, then select **Least cost** in **Microgrid**. Reset keeps custom hourly data and the WattShift job. Press Enter after editing a number. Amounts below are daily costs in CNY, including wear.
 
 1. **Audit the default day.** Open **Compare**. No storage costs 1,034.43. Least cost totals 805.17, including 31.10 of wear. Click the policy name in the table and open the hourly ledger. At 18:00, 5 kWh of PV and 80 kWh of discharge reduce 155 kWh of load to 70 kWh of imports.
 2. **Change one input at a time.** At 0 kWh all four policies cost 1,034.43. At 480 kWh least cost falls to 677.35. Reset, then lower round-trip efficiency to 75%. Solar utilization reaches 99.4% while losses reach 81.09 kWh and cost rises to 829.23.
 3. **Check the peak.** Choose **Compute cluster** and reset. In **Compare**, cost falls from 2,264.82 to 2,081.92 while peak imports rise from 185 to 221 kW. At 01:00, 80 kW of charging coincides with 141 kW of load. Demand charges are excluded.
 4. **Price battery wear.** Return to Industrial park and reset. Type 1.30 in **Battery wear**. **Solar first** costs 1,100.79, or 66.36 more than no storage. **Least cost** keeps the battery idle.
 5. **Schedule a job.** Reset. In **WattShift**, choose 08:00–22:00, 4 h, 65 kW. **Joint optimum** selects 11:00–15:00 at 918.51. Move the deadline to 14:00. The job moves to 10:00–14:00 at 928.85. Restore the deadline to 22:00.
-6. **Edit a tariff.** In **Edit data**, change the 18:00 price to 2.00 and click **Apply data**. Least cost rises by 50.40 to 855.57. Use **Export → Reproducible inputs · JSON** to save the setup. Restore it with **Edit data → Import CSV / JSON → Apply data**.
+6. **Edit a tariff.** Return to **Microgrid** and select **Least cost**. In **Edit data**, change the 18:00 price to 2.00 and click **Apply data**. Least cost rises by 50.40 to 855.57. Use **Export → Reproducible inputs · JSON** to save the setup. Restore it with **Edit data → Import CSV / JSON → Apply data**.

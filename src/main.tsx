@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { repository, version } from '../package.json'
 import {
   Activity,
   ArrowDownToLine,
   ArrowLeftRight,
+  Atom,
   BatteryCharging,
   BookOpen,
   ChartNoAxesCombined,
@@ -18,9 +19,11 @@ import {
   Database,
   FileJson,
   FileSpreadsheet,
+  FileText,
   Github,
   Languages,
   LayoutDashboard,
+  Moon,
   Pause,
   Play,
   Settings2,
@@ -58,16 +61,32 @@ import { DispatchChart, Spark, cum } from './Charts.tsx'
 import { Comparison, Ledger, Shift, shiftSuite, costTable, planNames } from './Experiments.tsx'
 import Scene from './Scene.tsx'
 import { Balance } from './Balance.tsx'
+import { reportHTML } from './report.ts'
+import reportCSS from './report.css?inline'
+import { Bench, CellGuide, initialBench, isBenchPage } from './Bench.tsx'
+import type { BenchPage } from './Bench.tsx'
+import type { BenchState } from './bench-data.ts'
 import './style.css'
+import './theme.css'
+import './bench.css'
+import './print.css'
 
 const repo = import.meta.env.VITE_REPO_URL ?? repository
 const initial = restore()
 const lang = new URLSearchParams(location.search).get('lang')
 if (lang === 'en' || lang === 'zh') initial.en = lang === 'en'
-type Page = 'lab' | 'compare' | 'wattshift'
+type Page = BenchPage | 'lab' | 'compare' | 'wattshift'
 function currentPage(): Page {
   const s = window.location.hash.slice(1)
-  return s === 'compare' || s === 'wattshift' ? s : 'lab'
+  return s === 'compare' || s === 'wattshift' || s === 'lab' || isBenchPage(s) ? s : 'cell'
+}
+const themeKey = 'energy-storage-lab.theme'
+function readDark() {
+  try {
+    return localStorage.getItem(themeKey) === 'dark'
+  } catch {
+    return false
+  }
 }
 function Metrics({ t, sim, base }: { t: I18n; sim: Simulation; base: Simulation }) {
   const summary = sim.summary
@@ -87,7 +106,7 @@ function Metrics({ t, sim, base }: { t: I18n; sim: Simulation; base: Simulation 
       value: money(delta),
       text: t('节省率 ', 'Savings ') + savings(base.summary.cost, summary.cost),
       Icon: TrendingDown,
-      color: delta < -0.001 ? '#ff887a' : colors.optimal,
+      color: delta < -0.001 ? 'var(--danger)' : colors.optimal,
       data: cum(rows.map((r, i) => base.rows[i].cost - r.cost)),
     },
     {
@@ -141,7 +160,7 @@ function Inspector({
   const r = sim.rows[hour],
     active = r.charge > 1e-7 || r.discharge > 1e-7
   const charging = r.charge > 1e-7
-  const color = charging ? colors.charge : active ? colors.load : '#a4b7ce'
+  const color = charging ? colors.charge : active ? colors.load : 'var(--mute)'
   const amount = r.discharge + r.charge
   return (
     <section className="panel inspector">
@@ -172,7 +191,11 @@ function Inspector({
               key={i}
               style={{
                 background:
-                  'linear-gradient(90deg,' + color + ' ' + (r.soc * 32 - i) * 100 + '%,#243449 0)',
+                  'linear-gradient(90deg,' +
+                  color +
+                  ' ' +
+                  (r.soc * 32 - i) * 100 +
+                  '%,var(--rail) 0)',
               }}
             />
           ))}
@@ -214,6 +237,11 @@ function App() {
   const [job, setJob] = useState(initial.job)
   const [detail, show] = useState(3)
   const [page, setPage] = useState<Page>(currentPage)
+  const [bench, setBench] = useState(initialBench)
+  const [references, setReferences] = useState<Partial<Record<BenchPage, BenchState>>>({})
+  const [dark, setDark] = useState(readDark)
+  const [packBefore, remember] = useState<typeof lab.battery | null>(null)
+  const benchPage = isBenchPage(page)
   const [modal, open] = useState<'help' | 'edit' | 'export' | 'balance' | null>(null)
   const [hour, move] = useState(17),
     [playing, play] = useState(false),
@@ -230,11 +258,23 @@ function App() {
   )
   const row = sim.rows[hour]
   const tabs = [
-    ['lab', t('调度实验室', 'Simulator'), LayoutDashboard],
+    ['cell', t('电芯实验', 'Cell lab'), Atom],
+    ['lab', t('微网调度', 'Microgrid'), LayoutDashboard],
     ['compare', t('策略对比', 'Compare'), ChartNoAxesCombined],
     ['wattshift', 'WattShift', Cpu],
   ] as const
   const close = () => open(null)
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', dark ? '#09121e' : '#f4f7fa')
+    try {
+      localStorage.setItem(themeKey, dark ? 'dark' : 'light')
+    } catch {
+      // The current view still works when persistence is blocked.
+    }
+  }, [dark])
   const seek = (h: number) => {
     play(false)
     move((h + 24) % 24)
@@ -247,15 +287,17 @@ function App() {
   useEffect(() => {
     const go = () => {
       setPage(currentPage())
+      open(null)
       play(false)
       expand(false)
+      window.scrollTo({ top: 0 })
     }
     window.addEventListener('hashchange', go)
     return () => window.removeEventListener('hashchange', go)
   }, [])
   useEffect(() => {
     document.documentElement.lang = en ? 'en' : 'zh-CN'
-    document.title = 'EnergyStorageLab · ' + (en ? 'Battery Dispatch Simulator' : '储能调度实验室')
+    document.title = 'EnergyStorageLab · ' + (en ? 'Energy Storage Lab' : '储能实验室')
     try {
       localStorage.setItem(cacheKey, JSON.stringify({ lab, en, job, strategy }))
       setSaved(true)
@@ -270,6 +312,25 @@ function App() {
   }, [playing, modal, page])
   const csv = () =>
     page === 'compare' ? costTable(sims) : resultCSV(plans ? plans[detail].simulation : sim)
+  const reportChoice = page === 'compare' ? 'optimal' : strategy
+  function exportReport() {
+    const labels = planNames(t)
+    const html = reportHTML(
+      {
+        lab,
+        en,
+        version,
+        cases: plans
+          ? plans.map(({ simulation, start }, i) => ({ label: labels[i], sim: simulation, start }))
+          : strategies.map((key) => ({ label: label[key], sim: sims[key] })),
+        selected: plans ? detail : strategies.indexOf(reportChoice),
+        task: plans ? job : undefined,
+      },
+      reportCSS,
+    )
+    download('eslab-' + (plans ? 'wattshift-' + detail : reportChoice) + '-report.html', html)
+    close()
+  }
   const pageLabel =
     page === 'lab'
       ? label[strategy]
@@ -284,7 +345,7 @@ function App() {
     <>
       <header className="top">
         <div className="shell nav">
-          <a href="#lab" className="brand" aria-label="EnergyStorageLab">
+          <a href="#cell" className="brand" aria-label="EnergyStorageLab">
             <img src="./mark.svg" alt="" />
             <span>
               EnergyStorage<b>Lab</b>
@@ -292,7 +353,11 @@ function App() {
           </a>
           <nav>
             {tabs.map(([id, title, Icon]) => (
-              <a href={'#' + id} key={id} aria-current={page === id ? 'page' : undefined}>
+              <a
+                href={'#' + id}
+                key={id}
+                aria-current={(benchPage ? 'cell' : page) === id ? 'page' : undefined}
+              >
                 <Icon />
                 {title}
               </a>
@@ -306,6 +371,16 @@ function App() {
             >
               <BookOpen />
               <span>{t('指南', 'Guide')}</span>
+            </button>
+            <button
+              className="icon-btn theme-btn"
+              aria-label={
+                dark ? t('切换到浅色', 'Use light theme') : t('切换到深色', 'Use dark theme')
+              }
+              title={t('切换明暗主题', 'Switch theme')}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
             </button>
             <button
               className="icon-btn"
@@ -330,221 +405,310 @@ function App() {
         </div>
       </header>
       <main className="shell">
-        <div className="tools">
-          <div className="group">
-            <label className="scene-select">
-              <Database />
-              <select
-                aria-label={t('实验场景', 'Scenario')}
-                value={lab.preset}
-                onChange={(e) => {
-                  const i = +e.target.value
-                  if (
-                    lab.preset === 4 &&
-                    !confirm(
-                      t(
-                        '切换会替换已应用的自定义曲线，请先导出需要保留的数据。继续吗？',
-                        'Replace your applied custom profile? Export first if you need a copy.',
-                      ),
-                    )
-                  )
-                    return
-                  setLab({ ...preset(i), battery: lab.battery })
-                }}
-              >
-                {presetNames(t).map(
-                  (s, i) =>
-                    (i !== 4 || lab.preset === 4) && (
-                      <option key={i} disabled={i === 4} value={i}>
-                        {s}
-                      </option>
-                    ),
+        {benchPage ? (
+          <Bench
+            page={page}
+            en={en}
+            t={t}
+            state={bench}
+            set={setBench}
+            reference={references[page]}
+            pin={(value) => setReferences((old) => ({ ...old, [page]: value }))}
+            repo={repo}
+            paused={modal !== null}
+            apply={(capacity) => {
+              remember(lab.battery)
+              setLab({ ...lab, battery: { ...lab.battery, capacity, minSoc: 0.1, maxSoc: 0.9 } })
+              inspect('optimal')
+            }}
+          />
+        ) : (
+          <>
+            <div className="heading-row">
+              <div>
+                <h1>
+                  {page === 'lab'
+                    ? t('微电网调度', 'Microgrid dispatch')
+                    : page === 'compare'
+                      ? t('策略与容量对比', 'Strategies and sizing')
+                      : t('WattShift 算力移时', 'WattShift scheduling')}
+                </h1>
+                <p>
+                  {page === 'lab'
+                    ? t(
+                        '沿时间轴追踪光伏、负荷、电网与电池之间的能量流。',
+                        'Follow a day of solar generation, demand, grid imports and storage.',
+                      )
+                    : page === 'compare'
+                      ? t(
+                          '保持负荷和电价不变，比较调度策略与 49 组容量、功率组合。',
+                          'Compare four policies and 49 battery sizes with the same demand and prices.',
+                        )
+                      : t(
+                          '一项计算任务可以推迟到几点？在截止前排好任务，比较用电成本。',
+                          'Find a start time that meets the deadline and compare energy costs with and without storage.',
+                        )}
+                </p>
+              </div>
+            </div>
+            {packBefore && (
+              <div className="transfer" role="status">
+                {t(
+                  '已从电池包带入参考容量和 10%–90% 电量范围。交流功率、往返效率和折旧沿用微网设置。',
+                  'Copied the pack rating and 10–90% limits. AC power, efficiency and wear retain the microgrid settings.',
                 )}
-              </select>
-              <ChevronDown />
-            </label>
-            <button className="btn" onClick={() => open('edit')}>
-              <TableProperties />
-              {t('编辑数据', 'Edit data')}
-            </button>
-          </div>
-          {page === 'lab' ? (
-            <div className="segments policy" role="group" aria-label={t('调度策略', 'Strategy')}>
-              {strategies.map((k) => (
-                <button key={k} aria-pressed={strategy === k} onClick={() => pick(k)}>
-                  {label[k]}
+                <button
+                  onClick={() => {
+                    setLab({
+                      ...lab,
+                      battery: {
+                        ...lab.battery,
+                        capacity: packBefore.capacity,
+                        minSoc: packBefore.minSoc,
+                        maxSoc: packBefore.maxSoc,
+                      },
+                    })
+                    remember(null)
+                  }}
+                >
+                  {t('恢复原容量与范围', 'Undo transfer')}
                 </button>
-              ))}
-            </div>
-          ) : (
-            <div className="caption scenario-caption">
-              {t('基准电价', 'Grid tariff')} ¥{tariff(priceRange[0])} – {tariff(priceRange[1])} /kWh
-            </div>
-          )}
-          <div className="group end">
-            <button
-              className="btn narrow"
-              onClick={() => expand(!mobileSettings)}
-              aria-expanded={mobileSettings}
-            >
-              <Settings2 />
-              {t('参数', 'Settings')}
-            </button>
-            <button className="btn primary export" onClick={() => open('export')}>
-              <ArrowDownToLine />
-              {t('导出', 'Export')}
-            </button>
-          </div>
-        </div>
-        {!saved && (
-          <p role="alert" className="error">
-            {t(
-              '浏览器未允许保存。关闭前请导出场景。',
-              'Storage unavailable. Export before closing.',
+                <button onClick={() => remember(null)}>{t('知道了', 'Dismiss')}</button>
+              </div>
             )}
-          </p>
-        )}
-        {page === 'lab' && <Metrics t={t} sim={sim} base={sims.baseline} />}
-        <div className={'workspace ' + (mobileSettings ? 'expanded' : '')}>
-          <div className="settings-wrap">
-            <Settings
-              t={t}
-              lab={lab}
-              set={setLab}
-              reset={() => setLab({ ...lab, battery: preset().battery, loadScale: 1, pvScale: 1 })}
-            />
-            <div className="local-note">
-              <Check />
-              {lab.preset === 4
-                ? t('自定义数据', 'Custom inputs')
-                : t('模拟数据', 'Synthetic data')}{' '}
-              · {t('本机计算', 'Local simulation')}
-            </div>
-          </div>
-          <div className="content">
-            {page === 'lab' && (
-              <>
-                <div className="overview">
-                  <section className="panel live">
-                    <div className="panel-heading">
-                      <h2>
-                        <Waypoints />
-                        {t('微电网能量流', 'Microgrid flow')}
-                      </h2>
-                      <span className="hour">
-                        <Clock3 />
-                        {time(hour)} – {time(hour + 1)}
-                      </span>
-                    </div>
-                    <div className="scene-box">
-                      <Scene row={row} en={en} animate={modal === null} />
-                    </div>
-                    <div className="player">
-                      <button
-                        className="icon-btn"
-                        aria-label={t('上一小时', 'Previous hour')}
-                        onClick={() => seek(hour - 1)}
-                      >
-                        <ChevronLeft />
-                      </button>
-                      <button
-                        className="play"
-                        aria-label={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
-                        onClick={() => play(!playing)}
-                      >
-                        {playing ? <Pause /> : <Play />}
-                      </button>
-                      <button
-                        className="icon-btn"
-                        aria-label={t('下一小时', 'Next hour')}
-                        onClick={() => seek(hour + 1)}
-                      >
-                        <ChevronRight />
-                      </button>
-                      <div className="scrub">
-                        <input
-                          type="range"
-                          min={0}
-                          max={23}
-                          value={hour}
-                          aria-label={t('查看时刻', 'Simulation hour')}
-                          aria-valuetext={time(hour)}
-                          style={{
-                            background:
-                              'linear-gradient(90deg, var(--accent) ' +
-                              (hour / 23) * 100 +
-                              '%, #31455a 0)',
-                          }}
-                          onChange={(e) => seek(+e.target.value)}
-                        />
-                        <div>
-                          {[0, 6, 12, 18, 23].map((h) => (
-                            <span key={h} style={{ left: (h / 23) * 100 + '%' }}>
-                              {time(h)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-                  <Inspector t={t} sim={sim} hour={hour} explain={() => open('balance')} />
-                </div>
-                <DispatchChart t={t} sim={sim} hour={hour} onHour={seek} />
-                <div className="summary-line panel">
-                  {[
-                    [<Activity />, t('等效循环', 'Equivalent cycles'), fmt(sim.summary.cycles, 2)],
-                    [
-                      <ArrowLeftRight />,
-                      t('充 / 放电量', 'Charge / discharge'),
-                      fmt(sim.summary.charge) + ' / ' + fmt(sim.summary.discharge) + ' kWh',
-                    ],
-                    [<Zap />, t('总损耗', 'Total loss'), fmt(sim.summary.loss, 2) + ' kWh'],
-                    [<CircleDollarSign />, t('购电费', 'Energy bill'), money(sim.summary.bill)],
-                  ].map(([ico, k, v], i) => (
-                    <div key={i}>
-                      {ico}
-                      <span>{k}</span>
-                      <strong>{v}</strong>
-                    </div>
+            <div className="tools">
+              <div className="group">
+                <label className="scene-select">
+                  <Database />
+                  <select
+                    aria-label={t('实验场景', 'Scenario')}
+                    value={lab.preset}
+                    onChange={(e) => {
+                      const i = +e.target.value
+                      if (
+                        lab.preset === 4 &&
+                        !confirm(
+                          t(
+                            '切换会替换已应用的自定义曲线，请先导出需要保留的数据。继续吗？',
+                            'Replace your applied custom profile? Export first if you need a copy.',
+                          ),
+                        )
+                      )
+                        return
+                      setLab({ ...preset(i), battery: lab.battery })
+                    }}
+                  >
+                    {presetNames(t).map(
+                      (s, i) =>
+                        (i !== 4 || lab.preset === 4) && (
+                          <option key={i} disabled={i === 4} value={i}>
+                            {s}
+                          </option>
+                        ),
+                    )}
+                  </select>
+                  <ChevronDown />
+                </label>
+                <button className="btn" onClick={() => open('edit')}>
+                  <TableProperties />
+                  {t('编辑数据', 'Edit data')}
+                </button>
+              </div>
+              {page === 'lab' ? (
+                <div
+                  className="segments policy"
+                  role="group"
+                  aria-label={t('调度策略', 'Strategy')}
+                >
+                  {strategies.map((k) => (
+                    <button key={k} aria-pressed={strategy === k} onClick={() => pick(k)}>
+                      {label[k]}
+                    </button>
                   ))}
                 </div>
-                <Ledger t={t} sim={sim} />
-              </>
+              ) : (
+                <div className="caption scenario-caption">
+                  {t('基准电价', 'Grid tariff')} ¥{tariff(priceRange[0])} – {tariff(priceRange[1])}{' '}
+                  /kWh
+                </div>
+              )}
+              <div className="group end">
+                <button
+                  className="btn narrow"
+                  onClick={() => expand(!mobileSettings)}
+                  aria-expanded={mobileSettings}
+                >
+                  <Settings2 />
+                  {t('参数', 'Settings')}
+                </button>
+                <button className="btn primary export" onClick={() => open('export')}>
+                  <ArrowDownToLine />
+                  {t('导出', 'Export')}
+                </button>
+              </div>
+            </div>
+            {!saved && (
+              <p role="alert" className="error">
+                {t(
+                  '浏览器未允许保存。关闭前请导出场景。',
+                  'Storage unavailable. Export before closing.',
+                )}
+              </p>
             )}
-            {page === 'compare' && (
-              <Comparison
-                t={t}
-                sims={sims}
-                scenario={scenario}
-                inspect={inspect}
-                apply={(capacity, power) => {
-                  setLab({ ...lab, battery: { ...lab.battery, capacity, power } })
-                  inspect('optimal')
-                }}
-              />
-            )}
-            {plans && (
-              <Shift
-                t={t}
-                scenario={scenario}
-                job={job}
-                setJob={setJob}
-                plans={plans}
-                detail={detail}
-                show={show}
-              />
-            )}
-          </div>
-        </div>
+            {page === 'lab' && <Metrics t={t} sim={sim} base={sims.baseline} />}
+            <div className={'workspace ' + (mobileSettings ? 'expanded' : '')}>
+              <div className="settings-wrap">
+                <Settings
+                  t={t}
+                  lab={lab}
+                  set={setLab}
+                  reset={() =>
+                    setLab({ ...lab, battery: preset().battery, loadScale: 1, pvScale: 1 })
+                  }
+                />
+                <div className="local-note">
+                  <Check />
+                  {lab.preset === 4
+                    ? t('自定义数据', 'Custom inputs')
+                    : t('模拟数据', 'Synthetic data')}{' '}
+                  · {t('本机计算', 'Local simulation')}
+                </div>
+              </div>
+              <div className="content">
+                {page === 'lab' && (
+                  <>
+                    <div className="overview">
+                      <section className="panel live">
+                        <div className="panel-heading">
+                          <h2>
+                            <Waypoints />
+                            {t('微电网能量流', 'Microgrid flow')}
+                          </h2>
+                          <span className="hour">
+                            <Clock3 />
+                            {time(hour)} – {time(hour + 1)}
+                          </span>
+                        </div>
+                        <div className="scene-box">
+                          <Scene row={row} en={en} animate={modal === null} />
+                        </div>
+                        <div className="player">
+                          <button
+                            className="icon-btn"
+                            aria-label={t('上一小时', 'Previous hour')}
+                            onClick={() => seek(hour - 1)}
+                          >
+                            <ChevronLeft />
+                          </button>
+                          <button
+                            className="play"
+                            aria-label={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
+                            onClick={() => play(!playing)}
+                          >
+                            {playing ? <Pause /> : <Play />}
+                          </button>
+                          <button
+                            className="icon-btn"
+                            aria-label={t('下一小时', 'Next hour')}
+                            onClick={() => seek(hour + 1)}
+                          >
+                            <ChevronRight />
+                          </button>
+                          <div className="scrub">
+                            <input
+                              type="range"
+                              min={0}
+                              max={23}
+                              value={hour}
+                              aria-label={t('查看时刻', 'Simulation hour')}
+                              aria-valuetext={time(hour)}
+                              style={{
+                                background:
+                                  'linear-gradient(90deg, var(--accent) ' +
+                                  (hour / 23) * 100 +
+                                  '%, #31455a 0)',
+                              }}
+                              onChange={(e) => seek(+e.target.value)}
+                            />
+                            <div>
+                              {[0, 6, 12, 18, 23].map((h) => (
+                                <span key={h} style={{ left: (h / 23) * 100 + '%' }}>
+                                  {time(h)}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+                      <Inspector t={t} sim={sim} hour={hour} explain={() => open('balance')} />
+                    </div>
+                    <DispatchChart t={t} sim={sim} hour={hour} onHour={seek} />
+                    <div className="summary-line panel">
+                      {[
+                        [
+                          <Activity />,
+                          t('等效循环', 'Equivalent cycles'),
+                          fmt(sim.summary.cycles, 2),
+                        ],
+                        [
+                          <ArrowLeftRight />,
+                          t('充 / 放电量', 'Charge / discharge'),
+                          fmt(sim.summary.charge) + ' / ' + fmt(sim.summary.discharge) + ' kWh',
+                        ],
+                        [<Zap />, t('总损耗', 'Total loss'), fmt(sim.summary.loss, 2) + ' kWh'],
+                        [<CircleDollarSign />, t('购电费', 'Energy bill'), money(sim.summary.bill)],
+                      ].map(([ico, k, v], i) => (
+                        <div key={i}>
+                          {ico}
+                          <span>{k}</span>
+                          <strong>{v}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <Ledger t={t} sim={sim} />
+                  </>
+                )}
+                {page === 'compare' && (
+                  <Comparison
+                    t={t}
+                    sims={sims}
+                    scenario={scenario}
+                    inspect={inspect}
+                    apply={(capacity, power) => {
+                      setLab({ ...lab, battery: { ...lab.battery, capacity, power } })
+                      inspect('optimal')
+                    }}
+                  />
+                )}
+                {plans && (
+                  <Shift
+                    t={t}
+                    scenario={scenario}
+                    job={job}
+                    setJob={setJob}
+                    plans={plans}
+                    detail={detail}
+                    show={show}
+                  />
+                )}
+              </div>
+            </div>
+          </>
+        )}
         <footer>
           <span>
             EnergyStorageLab <b>v{version}</b>
           </span>
           <span>
-            {t(
-              '单日仿真 · 无上网 · 首尾电量一致 · 不含设备购置费',
-              'One day · No export · Cyclic SOC · Capex excluded',
-            )}
+            {benchPage
+              ? t(
+                  '合成参数 · 恒流教学模型 · 不用于真实电芯选型或安全判断',
+                  'Synthetic constant-current model · No hardware or safety predictions',
+                )
+              : t(
+                  '单日仿真 · 无上网 · 首尾电量一致 · 不含设备购置费',
+                  'One day · No export · Cyclic SOC · Capex excluded',
+                )}
           </span>
           <button className="text-btn" onClick={() => open('help')}>
             {t('模型说明', 'Assumptions')}
@@ -554,7 +718,12 @@ function App() {
       {modal === 'balance' && (
         <Balance t={t} hour={hour} sim={sim} battery={lab.battery} onClose={close} />
       )}
-      {modal === 'help' && <Guide t={t} onClose={close} />}
+      {modal === 'help' &&
+        (benchPage ? (
+          <CellGuide t={t} repo={repo} onClose={close} />
+        ) : (
+          <Guide t={t} onClose={close} />
+        ))}
       {modal === 'edit' && (
         <Editor
           lab={lab}
@@ -609,6 +778,20 @@ function App() {
                   {t(
                     '含基础曲线、电池参数、倍率、策略和 WattShift 任务。可在编辑数据中导入。',
                     'Includes inputs, scales, battery, policy and job. Restore with Edit data.',
+                  )}
+                </small>
+              </span>
+              <ArrowDownToLine />
+            </button>
+            <button onClick={exportReport}>
+              <FileText />
+              <span>
+                {t('实验报告', 'Lab report')} · HTML
+                <small>
+                  {plans ? planNames(t)[detail] : label[reportChoice]} ·{' '}
+                  {t(
+                    '含四组方案、功率图和逐时数据，可打印为 PDF。',
+                    'Four plans, power chart and hourly data. Print to PDF.',
                   )}
                 </small>
               </span>

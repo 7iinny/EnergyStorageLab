@@ -1,0 +1,81 @@
+.es-cell {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: 'Segoe UI', system-ui, 'Microsoft YaHei', sans-serif;
+}
+.es-cell .es-cell__captions {
+  font-size: 20px;
+  font-weight: 530;
+}
+.es-cell .es-cell__metal {
+  font-size: 18px;
+  font-weight: 600;
+}
+.es-cell .es-cell__electron-label {
+  font-size: 21px;
+  font-weight: 650;
+}
+.es-cell .es-cell__ion-label {
+  font-size: 18px;
+  font-weight: 700;
+}
+.es-cell .es-cell__electrons {
+  stroke-dasharray: 0.5 86.5;
+  stroke-dashoffset: 1;
+}
+.es-cell__ion--0 {
+  transform: translateX(-49px);
+}
+.es-cell__ion--1 {
+  transform: translateX(-40px);
+}
+.es-cell__ion--2 {
+  transform: translateX(24px);
+}
+@keyframes es-cell-transport {
+  0% {
+    transform: translateX(-93px);
+    opacity: 0;
+  }
+  12%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(73px);
+    opacity: 0;
+  }
+}
+@keyframes es-cell-circuit {
+  to {
+    stroke-dashoffset: -86;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .es-cell .es-cell__electrons {
+    animation: es-cell-circuit 1.27s linear infinite;
+  }
+  .es-cell[data-charge='true'] .es-cell__electrons {
+    animation-direction: reverse;
+  }
+  .es-cell .es-cell__ion {
+    animation: es-cell-transport 3.4s linear infinite;
+  }
+  .es-cell .es-cell__ion--0 {
+    animation-delay: -0.9s;
+  }
+  .es-cell .es-cell__ion--1 {
+    animation-delay: -1.09s;
+  }
+  .es-cell .es-cell__ion--2 {
+    animation-delay: -2.4s;
+  }
+  .es-cell[data-playing='false'] .es-cell__ion,
+  .es-cell[data-playing='false'] .es-cell__electrons {
+    animation-play-state: paused;
+  }
+  .es-cell[data-playing='false'] .es-cell__ion--1 {
+    opacity: 1 !important;
+  }
+}

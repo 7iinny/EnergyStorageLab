@@ -17,6 +17,8 @@ interface Props {
   hour?: number
   onHour?: (h: number) => void
   labels?: string[]
+  cursorLabel?: string
+  axisUnit?: string
   height?: number
   caption?: string
 }
@@ -64,7 +66,18 @@ export const cum = (data: number[]) => {
   let sum = 0
   return data.map((x) => (sum += x))
 }
-export function Plot({ t, series, unit, hour, onHour, labels, height = 210, caption }: Props) {
+export function Plot({
+  t,
+  series,
+  unit,
+  hour,
+  onHour,
+  labels,
+  cursorLabel,
+  axisUnit,
+  height = 210,
+  caption,
+}: Props) {
   const box = useRef<HTMLDivElement>(null),
     id = useId()
   const [width, setWidth] = useState(700),
@@ -113,8 +126,14 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
       ),
     )
   const pointer = hover ?? hour,
-    getLabel = (i: number) => (labels ? labels[i] : time(i) + ' – ' + time(i + 1))
+    getLabel = (i: number) =>
+      labels ? (labels[i] + ' ' + (axisUnit ?? '')).trim() : time(i) + ' – ' + time(i + 1)
   const shown = pointer !== undefined && pointer < n
+  const cursor = shown ? pointer : 0
+  const reading = (s: Series, i: number) =>
+    (unit === '¥/kWh' ? tariff(s.data[i]) : fmt(s.data[i], unit === 'kW' ? 1 : 2)) +
+    ' ' +
+    (s.unit ?? unit)
   const toggle = (c: string) =>
     hide((h) => (h.includes(c) ? h.filter((s) => s !== c) : items.length > 1 ? [...h, c] : []))
   const axisGap = width > 650 ? 2 : width > 420 ? 3 : 6
@@ -143,7 +162,11 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
           role="img"
           aria-label={(caption ?? '') + ' ' + items.map((s) => s.label).join(', ')}
           onPointerLeave={(e) => {
-            if (e.pointerType === 'mouse') setHover(null)
+            if (
+              e.pointerType === 'mouse' &&
+              !box.current?.parentElement?.querySelector('input:focus-visible')
+            )
+              setHover(null)
           }}
           onPointerCancel={() => setHover(null)}
           onPointerDown={(e) => {
@@ -168,7 +191,7 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
                 y1={y(v)}
                 x2={width - R}
                 y2={y(v)}
-                stroke={Math.abs(v) < 1e-9 ? '#405269' : '#233447'}
+                stroke={Math.abs(v) < 1e-9 ? 'var(--rail)' : 'var(--edge)'}
                 strokeDasharray={Math.abs(v) < 1e-9 ? '' : '3 4'}
               />
               <text x={L - 8} y={y(v) + 4} textAnchor="end">
@@ -190,7 +213,7 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
               y={T}
               width={dx}
               height={B - T}
-              fill="#809abe"
+              fill="var(--mute)"
               opacity=".09"
             />
           )}
@@ -252,7 +275,7 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
                 x2={x(pointer)}
                 y1={T}
                 y2={B}
-                stroke="#cad9eb"
+                stroke="var(--ink)"
                 strokeDasharray="3 3"
                 opacity=".65"
               />
@@ -265,7 +288,7 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
                       cy={y(s.data[pointer])}
                       r="4"
                       fill={s.color}
-                      stroke="#102030"
+                      stroke="var(--panel)"
                       strokeWidth="2"
                     />
                   ),
@@ -290,29 +313,35 @@ export function Plot({ t, series, unit, hour, onHour, labels, height = 210, capt
                   <i style={{ background: s.color }} />
                   {s.label}
                 </span>
-                <strong>
-                  {unit === '¥/kWh'
-                    ? tariff(s.data[hover])
-                    : fmt(s.data[hover], unit === 'kW' ? 1 : 2)}{' '}
-                  {s.unit ?? unit}
-                </strong>
+                <strong>{reading(s, hover)}</strong>
               </div>
             ))}
           </div>
         )}
       </div>
-      {onHour && hour !== undefined && (
-        <input
-          type="range"
-          min={0}
-          max={n - 1}
-          value={hour}
-          aria-valuetext={getLabel(hour)}
-          aria-label={t('图表时刻', 'Chart hour')}
-          onChange={(e) => onHour(+e.target.value)}
-          className="sr-only"
-        />
-      )}
+      <input
+        type="range"
+        min={0}
+        max={n - 1}
+        value={cursor}
+        aria-valuetext={[
+          getLabel(cursor),
+          ...items.map((s) => s.label + ' ' + reading(s, cursor)),
+        ].join(', ')}
+        aria-label={
+          cursorLabel ?? (labels ? t('配置读数', 'Sizing readout') : t('图表时刻', 'Chart hour'))
+        }
+        onFocus={() => setHover(cursor)}
+        onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setHover(null)
+        }}
+        onChange={(e) => {
+          setHover(+e.target.value)
+          onHour?.(+e.target.value)
+        }}
+        className="sr-only chart-cursor"
+      />
     </div>
   )
 }

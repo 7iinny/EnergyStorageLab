@@ -3,17 +3,17 @@ import type { Hour, Scenario, Strategy, Battery, Simulation, Task } from './core
 export type I18n = (zh: string, en: string) => string
 export const strategies: Strategy[] = ['baseline', 'solar', 'tou', 'optimal']
 export const colors = {
-  optimal: '#39dbb4',
-  solar: '#f7bb52',
-  baseline: '#9daec5',
-  tou: '#b399ff',
-  grid: '#b399ff',
-  load: '#6fabff',
-  pv: '#f7bb52',
-  charge: '#3fdaba',
-  discharge: '#77aaff',
-  price: '#fbc76a',
-  soc: '#3fdaba',
+  optimal: 'var(--accent)',
+  solar: 'var(--sun)',
+  baseline: 'var(--mute)',
+  tou: 'var(--violet)',
+  grid: 'var(--violet)',
+  load: 'var(--blue)',
+  pv: 'var(--sun)',
+  charge: 'var(--accent)',
+  discharge: 'var(--blue)',
+  price: 'var(--sun)',
+  soc: 'var(--accent)',
 }
 export const names = (t: I18n) => ({
   baseline: t('无储能', 'No storage'),
@@ -257,11 +257,16 @@ export function resultCSV(sim: Simulation) {
   ].join('\r\n')
 }
 export function download(name: string, content: string) {
-  const json = name.endsWith('.json')
+  const csv = name.endsWith('.csv')
+  const type = csv
+    ? 'text/csv'
+    : name.endsWith('.html')
+      ? 'text/html'
+      : name.endsWith('.md')
+        ? 'text/markdown'
+        : 'application/json'
   const url = URL.createObjectURL(
-    new Blob([json ? '' : '\ufeff', content], {
-      type: json ? 'application/json' : 'text/csv;charset=utf-8',
-    }),
+    new Blob([csv ? '\ufeff' : '', content], { type: type + ';charset=utf-8' }),
   )
   const a = document.createElement('a')
   a.href = url

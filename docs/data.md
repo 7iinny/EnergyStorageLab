@@ -1,5 +1,25 @@
 # 实验数据格式 · Input and output formats
 
+## 电芯实验 · Cell, heat and pack CSV
+
+每个实验导出整段 101 个等间隔采样时刻，首行是英文列名，UTF-8 带 BOM。进度 `progress_pct` 为 0 到 100，时间 `minutes` 从零起算。电芯按安时计 SOC。电流和端口功率以放电为正、充电为负，累计能量均为非负幅值。微网输入使用下节的另一种格式。
+
+| 下载文件 / File                | 数据与单位 / Values                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `EnergyStorageLab-cell.csv`    | 恒流 A，SOC 比例，开路和端口电压 V，端口和发热功率 W，累计转移量 Ah，端口能量和损耗 Wh          |
+| `EnergyStorageLab-thermal.csv` | 发热 W，热容 J/K，热导 W/K，解析、绝热、欧拉温升及绝对误差 K，输入、储存和散出热量 J            |
+| `EnergyStorageLab-pack.csv`    | 串、并联数量，电流 A，SOC 比例，电压 V，直流功率和发热 kW，累计能量和参考容量 kWh，往返效率比例 |
+
+电芯和温升文件最多保留 9 位小数。电池包把 W、Wh 换算为 kW、kWh，最多保留 12 位小数。很小的值会用科学计数法表示。
+
+Each file contains 101 samples from 0 to 100% progress. SOC and efficiency are fractions. Current and terminal power are signed, positive on discharge. Cumulative energies are magnitudes. Cell and heat exports keep up to nine decimal places. Pack files keep up to twelve. Only the cell file is an input to [the Python sample checker](../examples/cell_lab.py). See the [export definitions](../src/bench-data.ts) for field order.
+
+## 对照实验 · A/B records
+
+在 **记录为 A** 后调整条件，点 **导出记录** 得到 `EnergyStorageLab-cell-AB.md`（温升和电池包分别为 `thermal` 和 `pack`）。Markdown 包括实验条件、全程结果、各组游标读数和复算问题。改变进度只影响游标区。三个实验各保留一组 A，切换实验时共用电芯参数，刷新会清空记录。原始采样点需分别导出 CSV。
+
+**Save as A** holds a reference run for each tab in memory. **Export record** writes a UTF-8 Markdown file with settings, whole-run totals, separate cursor readings and prompts for your own analysis. Reloading clears A. Download each CSV separately to retain all samples.
+
 ## 输入曲线 · Hourly profiles
 
 从 [park.csv](../examples/park.csv) 修改一个完整的本地日。第一行是可选列名，接下来为从 0 到 23 顺序排列的 24 行。每行表示从该整点开始的一小时，功率为交流侧小时平均值。
@@ -53,8 +73,14 @@ WattShift applies the task **after** scaling the base load. The main simulator a
 - Hourly results include post-task demand for WattShift, AC powers in kW, losses and energy in kWh, end-of-hour SOC as a fraction and operating cost in CNY. Result CSVs are for analysis. To rerun a case, import an input profile instead.
 - Comparison ratios are fractions, left blank for zero denominators. The sizing CSV includes 49 configurations and their re-optimized results. Tiny rounding differences are expected between formatted display values and raw numeric exports.
 
+## 报告与开工扫描 · Reports and start-time sweep
+
+微网的 **导出 → 实验报告** 生成可打印的 HTML，包含四种方案、选中方案的功率图与 24 行明细。策略对比页的明细使用成本最优方案。WattShift 的报告跟随选中的方案卡片，底下的固定开工选择只影响对照值。扫描表每个可行起点占一行，列名及命令行用法见[开工时间扫描](cli.md)。
+
+**Export → Lab report** saves printable HTML with a four-way comparison and 24 hourly rows. Compare uses least-cost dispatch for the ledger. In WattShift, the active plan card determines the report. The separate fixed-start selector inspects one row of the sweep CSV.
+
 ## 数据留存 · Local data
 
-页面只在本地解析数据。浏览器允许时，当前输入保存在该站点的 localStorage，清除站点数据会移除它们。切换设备、切换地址或使用隐私模式前请保存 JSON。共享电脑上避免将敏感负荷记录长期留在浏览器中。
+页面只在本地解析数据。浏览器允许时，微网输入、任务、调度策略、语言和主题保存在该站点的 localStorage，清除站点数据会移除它们。电芯、热导和串并联设置仅在当前页面中保留，刷新会恢复默认值。切换设备、切换地址或使用隐私模式前请保存微网 JSON。共享电脑上避免将敏感负荷记录长期留在浏览器中。
 
-All calculations run locally. The app retains the latest inputs in browser storage when permitted. Download JSON before changing devices or clearing site data. Avoid leaving sensitive operational records on shared devices.
+All calculations run locally. Browser storage, when permitted, retains grid inputs, job, strategy, language and theme. Reloading resets cell, cooling and pack settings. Download the grid JSON before changing devices or clearing site data. Avoid leaving sensitive operational records on shared devices.

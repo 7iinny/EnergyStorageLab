@@ -1,0 +1,35 @@
+.es-heat {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: 'Segoe UI', system-ui, 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.es-heat .es-heat__label {
+  font-size: 21px;
+  font-weight: 530;
+}
+.es-heat .es-heat__value {
+  font-weight: 650;
+}
+.es-heat .es-heat__equation {
+  font-size: 29px;
+  font-weight: 540;
+}
+.es-heat .es-heat__flow {
+  stroke-dasharray: 0.5 48.5;
+  stroke-dashoffset: -12;
+}
+@keyframes es-heat-transfer {
+  to {
+    stroke-dashoffset: -61;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .es-heat .es-heat__flow {
+    animation: es-heat-transfer 1.15s linear infinite;
+  }
+  .es-heat[data-playing='false'] .es-heat__flow {
+    animation-play-state: paused;
+  }
+}

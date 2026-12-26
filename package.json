@@ -1,7 +1,7 @@
 {
   "name": "energy-storage-lab",
-  "version": "1.0.1",
-  "description": "Explore solar, battery and flexible-load dispatch with an auditable 24-hour simulator.",
+  "version": "1.1.0",
+  "description": "Trace charge, heat and energy from a lithium-ion cell to a battery pack and a solar microgrid.",
   "repository": "https://github.com/7iinny/EnergyStorageLab",
   "private": true,
   "type": "module",
@@ -21,16 +21,20 @@
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@radix-ui/colors": "3.0.0",
+    "d3-shape": "3.2.1",
+    "lucide-react": "0.562.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "lucide-react": "0.562.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@types/d3-shape": "3.2.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "typescript": "5.9.3",
-    "vite": "7.3.8",
     "playwright": "1.66.0",
-    "prettier": "3.6.2"
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
   }
 }

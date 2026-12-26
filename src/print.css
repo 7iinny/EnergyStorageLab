@@ -1,0 +1,491 @@
+/* Print the active experiment, without changing the separate report export. */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+@media print {
+  :root,
+  :root.dark {
+    color-scheme: light;
+    --bg: white;
+    --panel: white;
+    --control: white;
+    --edge: #d0dae3;
+    --rail: #d9dfe6;
+    --text: #15283c;
+    --ink: #32485f;
+    --mute: #455c72;
+    --accent: #006e5f;
+    --sun: #a85b00;
+    --blue: #0064b8;
+    --violet: #5743bf;
+    --danger: #b73b34;
+    --subtle: #f2f6fa;
+    --green-bg: #e5f6f1;
+    --elevation: none;
+    --gap: 8px;
+    --pad: 10px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .nav nav,
+  .nav .actions,
+  .heading-row .bench-actions,
+  .tools .btn,
+  .tools .group.end,
+  .tools .export-list,
+  .text-btn,
+  .explain,
+  input[type='range'],
+  .rate-presets,
+  .player,
+  .bench-player button,
+  .source-buttons,
+  .next-study,
+  .pack-actions,
+  .study-card .btn,
+  .pin .btn,
+  .local-note,
+  .pan-tip,
+  .tooltip,
+  .ledger:not([open]),
+  .ledger .btn,
+  summary::after,
+  .segments button[aria-pressed='false'],
+  .legend button.muted {
+    display: none;
+  }
+
+  .shell {
+    width: 100%;
+  }
+  .top {
+    position: absolute;
+    top: 0;
+    right: 0;
+    border: 0;
+  }
+  .nav {
+    padding: 0 0 6px;
+  }
+  .nav .brand {
+    font-size: 15px;
+  }
+  .nav .brand img {
+    width: 22px;
+    height: 22px;
+  }
+  .heading-row {
+    margin: 0 0 8px;
+  }
+  .heading-row h1 {
+    font-size: 21px;
+    padding-right: 166px;
+  }
+  .heading-row p {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+  .bench .heading-row p {
+    max-width: none;
+  }
+  footer {
+    padding: 6px 0 0;
+    font-size: 11px;
+  }
+  .panel,
+  .cell-screen,
+  .bench-learn,
+  .metrics,
+  tr {
+    break-inside: avoid;
+  }
+  .panel,
+  .cell-screen {
+    border-radius: 9px;
+    box-shadow: none;
+  }
+  .panel-heading {
+    min-height: 20px;
+  }
+  .panel-heading h2 {
+    font-size: 14px;
+  }
+  .segments,
+  .segments button[aria-pressed='true'] {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: none;
+    min-height: 0;
+  }
+  .segments button[aria-pressed='true'] {
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+  .legend {
+    margin: 4px 0;
+  }
+  .graph {
+    margin-top: 0;
+    outline: none !important;
+  }
+  .graph svg {
+    height: 160px;
+  }
+  .graph text {
+    font-size: 13.5px;
+  }
+
+  /* Keep the active direction, sampling time and numerical inputs. */
+  .bench-stage {
+    grid-template-columns: 207px minmax(0, 1fr);
+  }
+  .bench-controls,
+  .bench-fields,
+  .study-card {
+    gap: 8px;
+  }
+  .bench-controls .num,
+  .num {
+    padding: 2px 5px;
+    border: 0;
+  }
+  .bench-fields .aux-fields {
+    padding-top: 6px;
+  }
+  .cell-screen .panel-heading {
+    margin: 10px 13px 0;
+  }
+  .cell-viewport {
+    padding: 4px 2%;
+  }
+  .bench-player {
+    padding: 5px 12px;
+    justify-content: center;
+  }
+  .bench-stage .bench-readings {
+    padding: 6px 12px;
+  }
+  .bench-readings .soc-dial {
+    width: 68px;
+  }
+  .study-card .reading-list > div {
+    padding-block: 1px;
+  }
+  .bench-pack .study-card .reading-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .bench-pack .study-card .reading-list > div {
+    display: block;
+    border: 0;
+  }
+  .bench-pack .study-card .reading-list dd {
+    text-align: left;
+  }
+  .cell-trace > svg {
+    height: 178px;
+  }
+  .cell-trace svg text {
+    font-size: 13px;
+  }
+  .trace-legend {
+    margin-bottom: 4px;
+  }
+  .plot-panel .panel-heading {
+    margin-bottom: 4px;
+  }
+  .plot-explanation {
+    padding: 5px 8px;
+    margin-top: 5px;
+  }
+  .study-card .summary-equation b {
+    font-size: 19px;
+    margin-top: 2px;
+  }
+  .answers,
+  .prediction-result {
+    margin-top: 6px;
+  }
+  .answers button {
+    min-height: 24px;
+  }
+  .bench-learn {
+    padding: 0;
+  }
+  .bench-learn p {
+    font-size: 12px;
+    margin-top: 3px;
+    max-width: none;
+    line-height: 1.45;
+  }
+  .study-card:not(:has(.prediction-result)) :is(.prediction, hr) {
+    display: none;
+  }
+  .study-card:has(.prediction-result) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    align-items: center;
+  }
+  .study-card:has(.prediction-result) hr {
+    display: none;
+  }
+  .study-card:has(.prediction-result) .prediction {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+  main:has(.prediction-result) .heading-row p {
+    display: none;
+  }
+  .prediction-result {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .prediction-result button {
+    padding: 3px 6px;
+  }
+  .prediction-result div {
+    gap: 2px;
+    margin-top: 4px;
+  }
+
+  /* A saved comparison keeps the changed conditions and any attribution warning. */
+  .study-record:not(:has(.record-values)),
+  .record-actions,
+  .record-tip:not(:has(strong)),
+  main:has(.record-values) :is(.heading-row p, .bench-learn) {
+    display: none;
+  }
+  .record-head > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .record-head h2 {
+    flex: none;
+  }
+  .record-tip {
+    font-size: 0;
+    margin-top: 3px;
+  }
+  .record-tip strong {
+    font-size: 12px;
+  }
+  main:has(.record-values) :is(.plot-panel, .study-card, .study-record) {
+    padding-block: 7px;
+  }
+  main:has(.record-values) .study-card {
+    gap: 5px;
+  }
+  main:has(.record-values) .cell-trace > svg {
+    height: 167px;
+  }
+  main:has(.record-values) .bench-player {
+    padding-block: 3px;
+  }
+  .record-head p {
+    margin: 0;
+  }
+  .record-values {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 6px 0 0;
+    padding: 3px 0;
+  }
+  .record-values > div {
+    padding-inline: 10px;
+  }
+  .record-values dt {
+    margin-bottom: 2px;
+  }
+  .record-values dd {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  /* Keep the scenario, selected policy and parameters in a compact strip. */
+  .tools {
+    display: flex;
+    gap: 12px;
+    margin: 0 0 8px;
+    justify-content: flex-start;
+  }
+  .scene-select select,
+  .job-inputs select,
+  .fixed-start select {
+    appearance: none;
+    min-height: 22px;
+    height: 22px;
+  }
+  .scene-select .lucide-chevron-down {
+    display: none;
+  }
+  .workspace,
+  .content {
+    display: block;
+  }
+  .settings-wrap,
+  .content > * {
+    margin-bottom: var(--gap);
+  }
+  .settings-wrap {
+    display: block;
+    position: static;
+  }
+  .params {
+    padding: 7px 10px;
+  }
+  .params .panel-heading {
+    display: none;
+  }
+  .fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px 16px;
+  }
+  .fields .soc-edit {
+    flex-direction: row;
+    align-items: center;
+  }
+  .fields .control,
+  .fields .soc-edit {
+    font-size: 12px;
+  }
+  .fields .num,
+  .fields .soc-edit .num {
+    padding: 0;
+  }
+  .fields .num input {
+    width: 40px;
+  }
+  .fields .soc-edit .num input {
+    width: 24px;
+  }
+  .metric {
+    padding: 9px;
+    gap: 3px;
+  }
+  .metric strong {
+    font-size: 18px;
+  }
+  .overview {
+    grid-template-columns: minmax(0, 1fr) 227px;
+    break-inside: avoid;
+  }
+  .live .panel-heading {
+    padding: 10px 12px 0;
+  }
+  .inspect-body {
+    display: flex;
+    align-items: stretch;
+  }
+  .inspect-body .values {
+    display: flex;
+    border: 0;
+    padding: 0;
+  }
+  .inspect-body .values > div {
+    flex-direction: row;
+  }
+  .summary-line {
+    display: flex;
+    padding: 10px;
+  }
+  .chart-panel {
+    padding: 9px var(--pad);
+  }
+  .chart-panel .caption {
+    margin: 3px 0;
+  }
+
+  .table-wrap {
+    overflow: visible;
+  }
+  .compare-table .panel-heading {
+    padding: 8px 10px;
+  }
+  .compare-table p {
+    display: none;
+  }
+  .compare-table :is(th, td),
+  .compare-table .table-btn {
+    font-size: 11.5px;
+    white-space: normal;
+  }
+  .compare-table :is(th, td) {
+    padding: 7px 5px;
+  }
+  .cost-cell .bar,
+  .table-btn svg {
+    display: none;
+  }
+  .matrix {
+    border-spacing: 2px;
+  }
+  .matrix td button {
+    height: 22px;
+  }
+  .pin {
+    margin: 6px 0;
+    padding: 7px;
+  }
+  .ledger summary {
+    padding: 10px;
+  }
+  .ledger :is(th, td) {
+    padding: 4px 2px;
+    font-size: 10px;
+  }
+  .ledger :is(th, td):first-child {
+    padding-left: 6px;
+  }
+  .ledger :is(th, td):last-child {
+    padding-right: 6px;
+  }
+
+  .task-track i.open {
+    background: #a7c3d9;
+  }
+  .muted-copy,
+  .start-scan .caption:last-child,
+  main:has(.shift) .heading-row p {
+    display: none;
+  }
+  .shift .panel-heading {
+    margin-bottom: 7px;
+  }
+  .job-inputs {
+    grid-template-columns: 1fr 1fr 1.4fr 1.4fr;
+    gap: 10px;
+  }
+  .job-inputs label {
+    gap: 2px;
+  }
+  .job-stats {
+    margin: 6px 0;
+  }
+  .job-stats > div {
+    padding: 6px 9px;
+    gap: 3px 7px;
+  }
+  .job-plans {
+    margin-bottom: 7px;
+    gap: 2px;
+  }
+  .job-plans button {
+    padding: 4px 7px;
+  }
+  .fixed-start {
+    padding: 5px 10px;
+    margin: 5px 0;
+  }
+  .fixed-start b {
+    line-height: 22px;
+  }
+  .content:has(.shift) .graph svg {
+    height: 140px;
+  }
+}

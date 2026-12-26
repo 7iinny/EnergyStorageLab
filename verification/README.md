@@ -1,4 +1,22 @@
-# Independent dispatch check · 独立调度验算
+# Independent checks · 独立数值验算
+
+## Cell, heat and pack · 电芯、温升与电池包
+
+Use `python verification/check_examples.py` to test the standalone cell CSV checker with Python 3.9+ alone. It checks three valid CSV files and the error messages for five malformed inputs.
+
+只需 Python 3.9 以上版本即可运行 [CSV 示例检查](check_examples.py)，复现放电、充电、小损耗三个算例，检查五种错误数据能否定位到原始行。以下 120 组模型交叉验算还需要 Node.js。
+
+Run the following from the project root. Only Python 3.9+ (standard library) and Node.js 24+ are needed.
+
+```sh
+python verification/verify_cells.py
+```
+
+[verify_cells.py](verify_cells.py) compares 120 cases at 101 times each. Trapezoidal integration, an equivalent pack circuit and fourth-order Runge–Kutta integration check 36,360 records across the three models. The checks test agreement with the chosen equations. The parameters are synthetic.
+
+用梯形积分、串并联等效电路和四阶龙格–库塔法独立核对三组方程。每组输入检查 101 个时刻和全程汇总。120 组输入共覆盖 36,360 条采样记录。通过表示数值实现与教学方程一致，实际电芯仍需要独立测量和标定。
+
+## Microgrid dispatch · 微网调度
 
 Run from the repository root with Python 3.13 and Node.js 24+. SciPy solves a separate
 continuous linear program. Node runs the app's actual TypeScript engine. The app itself
@@ -53,6 +71,38 @@ The default run should end with these counts. 默认通过时汇总应含以下�
 ```text
 PASS 150 LP solves
 PASS 600 schedules, 14400 hourly rows
+```
+
+## WattShift start times · 开工时间验算
+
+Use the same environment to run [verify_sweep.py](verify_sweep.py) separately.
+沿用上面的环境，另行运行开工时间验算。
+
+**Windows PowerShell**
+
+```powershell
+.\.local\verify\Scripts\python.exe verification/verify_sweep.py
+```
+
+**Linux / macOS**
+
+```sh
+.local/verify/bin/python verification/verify_sweep.py
+```
+
+For each of the four presets, the script calls `node scripts/run.mjs - --sweep` and
+checks the order and boundaries of all 11 starts from 08:00 to 18:00. Python adds
+the [sample job](../examples/park.json) to a fresh copy of the load at each start.
+The [existing LP](verify.py) computes the no-storage bill and the optimal change
+in cost. Both daily costs must match the CLI within the tolerances below.
+
+脚本对四个预设分别调用真实命令行，核对 08:00 至 18:00 的 11 个开工时刻及对应结束时间。
+每一行都从原负荷重新开始。以 11:00 开工为例，Python 在 11、12、13、14 点各加 65 kW，
+再用已有的独立线性规划求解。无储能列应等于直接购电费，成本最优列应等于该费用加上
+线性规划求得的成本变化。四个预设合计验证 44 个时段方案、88 个全天成本。
+
+```text
+PASS 44 start times, 88 daily costs
 ```
 
 ## Model · 模型

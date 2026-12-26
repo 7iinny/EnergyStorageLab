@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { checkExports } from './browser-exports.mjs'
+import { checkBench } from './browser-bench.mjs'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { strict as assert } from 'node:assert'
@@ -21,7 +23,14 @@ const localFile = resolve('release', artifact)
 const digest = createHash('sha256')
   .update(await readFile(localFile))
   .digest('hex')
-assert.equal(await readFile('release/SHA256SUMS.txt', 'utf8'), digest + '  ' + artifact + '\n')
+const sums = await readFile('release/SHA256SUMS.txt', 'utf8')
+const study = 'EnergyStorageLab-study.zip'
+let expected = digest + '  ' + artifact + '\n'
+if (sums.includes(study)) {
+  const zip = await readFile(resolve('release', study))
+  expected += createHash('sha256').update(zip).digest('hex') + '  ' + study + '\n'
+}
+assert.equal(sums, expected)
 const host = target
   ? null
   : await preview({ preview: { host: '127.0.0.1', port: 4173 }, logLevel: 'error' })
@@ -55,8 +64,14 @@ async function widthCheck(p) {
   const d = await p.evaluate(() => ({
     visible: innerWidth,
     body: document.documentElement.scrollWidth,
-    tools:
-      document.querySelector('.tools').scrollWidth - document.querySelector('.tools').clientWidth,
+    tools: Math.max(
+      0,
+      ...Array.from(
+        document.querySelectorAll(
+          '.tools,.bench-actions,.bench-player,.nav,nav,.bench-controls,.bench-readings,.plot-panel,.study-card,.study-record,.record-actions',
+        ),
+      ).map((el) => el.scrollWidth - el.clientWidth),
+    ),
     bad: /NaN|undefined|Infinity/.test(document.body.innerText),
   }))
   assert.equal(d.visible, d.body, 'document width ' + JSON.stringify(d))
@@ -76,12 +91,15 @@ try {
   const text = async (css) => get(css).first().innerText()
   await p.goto(url, { waitUntil: 'domcontentloaded' })
   await checkRelease(p)
+  await checkBench(p)
+  await checkExports(p)
   assert.equal(await text('.metric strong'), '¥805.17')
   await widthCheck(p)
   assert.equal(await text('.hour'), '17:00 – 18:00')
   await get('.explain').click()
   assert.match(await text('dialog'), /80.000 kWh/)
   await p.keyboard.press('Escape')
+  assert.ok(await get('.explain').evaluate((button) => button === document.activeElement))
   await get('.player .play').click()
   await p.waitForFunction(() =>
     document.querySelector('.hour').textContent.includes('18:00 – 19:00'),
@@ -110,26 +128,42 @@ try {
   const model = JSON.parse(await download(p, 1))
   assert.equal(model.lab.hours.length, 24)
   assert.equal(total(await download(p, 0)), 805.17)
-  await get('.tools .group button').first().click()
-  await get('input[aria-label="00:00 load"]').fill('998')
+  const edit = get('.tools .group button').first()
+  const upload = async (name, body) =>
+    get('[type=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(body) })
+  const profile = (load, price) =>
+    Array.from({ length: 24 }, (_, i) => [i, load, 0, price].join(',')).join('\n')
+  await edit.click()
+  const firstLoad = get('input[aria-label="00:00 负荷"]')
+  await firstLoad.fill('998')
+  await Promise.all([
+    p.waitForEvent('dialog').then((d) => d.dismiss()),
+    upload('replace.csv', profile(2, 1)),
+  ])
+  await get('.dialog-actions .primary:enabled').waitFor()
+  assert.equal(await firstLoad.inputValue(), '998')
   p.once('dialog', (d) => d.dismiss())
   await p.keyboard.press('Escape')
   assert.equal(await get('dialog').isVisible(), true)
   p.once('dialog', (d) => d.accept())
   await p.keyboard.press('Escape')
   assert.equal(await get('dialog').isVisible(), false)
-  await get('.tools .group button').first().click()
-  const upload = async (name, body) =>
-    get('[type=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(body) })
+  await edit.click()
   await upload('bad.csv', 'hour,load,pv,price\n0,1,0,2')
   await get('[role=alert]').waitFor()
   assert.ok(await get('.dialog-actions .primary').isDisabled())
-  await upload('good.csv', Array.from({ length: 24 }, (_, i) => [i, 2, 0, 1].join(',')).join('\n'))
+  await upload('good.csv', profile(2, 1))
   await get('.dialog-actions .primary').click()
   assert.equal(await text('.metric strong'), '¥48.00')
   await p.reload()
   assert.equal(await text('.metric strong'), '¥48.00')
-  await get('.tools .group button').first().click()
+  await edit.click()
+  await upload('tiny-price.csv', profile(1_000_000, 0.0000004))
+  await get('.dialog-actions .primary').click()
+  await get('.explain').click()
+  assert.match(await get('.balance code').last().innerText(), /× (?:4e-7|0\.0000004) .*¥0\.40/)
+  await p.keyboard.press('Escape')
+  await edit.click()
   await upload('restore.json', JSON.stringify(model))
   await get('.dialog-actions .primary').click()
   assert.equal(await text('.metric strong'), '¥805.17')
@@ -138,6 +172,11 @@ try {
   await get('nav a[href="#compare"]').click()
   await get('.compare-table').waitFor()
   assert.equal((await download(p, 0)).trim().split('\n').length, 5)
+  const sizingCursor = get('.chart-panel').last().locator('.chart-cursor')
+  await sizingCursor.focus()
+  await sizingCursor.press('End')
+  assert.match(await sizingCursor.getAttribute('aria-valuetext'), /500 kWh.*360\.62/)
+  assert.match(await get('.chart-panel').last().locator('.tooltip').innerText(), /500 kWh/)
   await get('.chart-panel').last().locator('.segments button').last().click()
   assert.equal(await get('.matrix button').count(), 49)
   assert.equal(await get('.matrix button[aria-pressed=true]').innerText(), '229.3')
@@ -169,18 +208,38 @@ try {
   console.log(
     'PASS controls, playback, charts, editor, invalid files, persistence, CSV/JSON, policies and job scheduling',
   )
-  for (const w of [1440, 1152, 1024, 820, 768, 390, 360, 320]) {
+  for (const w of [1536, 1440, 1240, 1152, 1024, 980, 901, 820, 768, 640, 480, 390, 360, 320]) {
     await p.setViewportSize({ width: w, height: 960 })
     for (let lang = 0; lang < 2; lang++) {
-      for (const page of ['lab', 'compare', 'wattshift']) {
-        await get('nav a[href="#' + page + '"]').click()
-        await get('nav a[href="#' + page + '"][aria-current=page]').waitFor()
+      for (const page of ['cell', 'thermal', 'pack', 'lab', 'compare', 'wattshift']) {
+        const entry =
+          (page === 'thermal' || page === 'pack' ? '.bench-modes' : 'nav') +
+          ' a[href="#' +
+          page +
+          '"]'
+        await get(entry).click()
+        await get(entry + '[aria-current=page]').waitFor()
         await widthCheck(p)
       }
       await get('button[aria-label="Switch to English"],button[aria-label="切换到中文"]').click()
     }
   }
-  console.log('PASS 8 viewport widths × 2 languages × 3 pages')
+  console.log('PASS 14 viewport widths × 2 languages × 6 experiments')
+  await get('nav a[href="#compare"]').click()
+  await get('.chart-panel').last().locator('.segments button').last().click()
+  await get('.size-scan .text-btn').focus()
+  for (const key of [...Array(14).fill('Tab'), ...Array(10).fill('Shift+Tab')]) {
+    await p.keyboard.press(key)
+    const visible = await p.evaluate(() => {
+      const cell = document.activeElement
+      if (!cell?.matches('.matrix button')) return false
+      const bounds = cell.getBoundingClientRect()
+      const frame = cell.closest('.table-wrap').getBoundingClientRect()
+      const header = cell.closest('tr').querySelector('th').getBoundingClientRect()
+      return bounds.left >= header.right - 1 && bounds.right <= frame.right + 1
+    })
+    assert.ok(visible, 'Focused size must clear the sticky header and stay visible')
+  }
   await get('nav a[href="#lab"]').click()
   await get('.btn.narrow').click()
   await get('.params').waitFor()
@@ -197,6 +256,18 @@ try {
   })
   await local.goto(pathToFileURL(localFile).href)
   await checkRelease(local)
+  const notice = local.locator('body > pre#licenses')
+  assert.equal(await notice.count(), 1)
+  for (const library of [
+    'react-dom',
+    'lucide-react',
+    'IBM Plex Sans',
+    '@radix-ui/colors',
+    'd3-shape',
+    'd3-path',
+  ])
+    assert.ok((await notice.textContent()).includes(library))
+  await checkBench(local)
   assert.equal(await local.locator('.metric strong').first().innerText(), '¥805.17')
   assert.ok(await local.locator('img').evaluate((i) => i.naturalWidth > 0))
   await local.locator('nav a[href="#wattshift"]').click()

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compare, simulate, validateScenario } from '../src/core/engine.ts'
-import { schedule } from '../src/core/wattshift.ts'
+import { schedule, validateTask } from '../src/core/wattshift.ts'
 
 function day(overrides = {}, battery = {}) {
   return {
@@ -147,6 +147,48 @@ test('a decimal tie between deferring and recharging favors lower throughput', (
   close(summary.cost, 0.55)
   close(summary.discharge, 0.9)
   close(summary.charge, 1)
+})
+
+test('near-cancelling wear and tariff preserve break-even ties, including deferred discharge', () => {
+  const battery = { capacity: 240, power: 80, minSoc: 0.1, maxSoc: 0.9, wear: 2.01 }
+  // The decimal difference is 0.01, but 2.02 - 2.01 rounds to 0.010000000000000231.
+  const s = day({ 0: { price: 0.01 }, 1: { price: 2.02, load: 80 } }, battery)
+  for (const strategy of ['optimal', 'tou']) {
+    const { summary } = simulate(s, strategy)
+    assert.equal(summary.charge, 0)
+    assert.equal(summary.discharge, 0)
+    close(summary.cost, 161.6)
+  }
+
+  const defer = day(
+    {
+      0: { pv: 80 },
+      1: { price: 2.02, load: 80 },
+      2: { price: 0.01 },
+      3: { price: 3, load: 80 },
+    },
+    battery,
+  )
+  const { rows, summary } = simulate(defer, 'optimal')
+  assert.equal(rows[1].discharge, 0)
+  assert.equal(rows[2].charge, 0)
+  assert.equal(rows[3].discharge, 80)
+  assert.equal(summary.discharge, 80)
+})
+
+test('profitable narrow spreads remain active at large and small price scales', () => {
+  for (const scale of [1, 1e-15]) {
+    const s = day(
+      { 0: { price: 0.01 * scale }, 1: { price: 2.0200000000001 * scale, load: 1 } },
+      { wear: 2.01 * scale },
+    )
+    for (const hour of s.hours.slice(2)) hour.price = 1 * scale
+    for (const strategy of ['optimal', 'tou']) {
+      const { summary } = simulate(s, strategy)
+      assert.equal(summary.discharge, 1)
+      assert.ok(summary.cost < s.hours[1].price)
+    }
+  }
 })
 
 test('optimal combines fractional surplus and purchased charge without quantization', () => {
@@ -303,6 +345,7 @@ test('WattShift can reserve solar for an evening peak and schedule the job after
 
 test('WattShift allows an end at 24, preserves earliest ties and rejects invalid inputs', () => {
   const task = { earliest: 4, deadline: 24, duration: 2, power: 0.5 }
+  assert.doesNotThrow(() => validateTask(task))
   for (const strategy of ['baseline', 'solar', 'tou', 'optimal']) {
     const result = schedule(day(), task, strategy)
     assert.equal(result.start, 4)
@@ -321,7 +364,22 @@ test('WattShift allows an end at 24, preserves earliest ties and rejects invalid
     { power: NaN },
     { power: Infinity },
   ]) {
+    assert.throws(() => validateTask({ ...task, ...bad }), /Task/)
     assert.throws(() => schedule(day(), { ...task, ...bad }), /Task/)
   }
   assert.throws(() => schedule(day({ 4: { load: -0.1 } }), task), /load/)
+})
+
+test('WattShift keeps zero-cost decimal ties but still distinguishes tiny real savings', () => {
+  const task = { earliest: 0, deadline: 2, duration: 1, power: 1 }
+  // 0.14 + 1 - 1.14 is 2.22e-16 in binary floating point.
+  const tied = day({ 0: { load: 0.14, pv: 1.14 }, 1: { pv: 1 } })
+  const cheap = day(
+    { 0: { price: 2e-18 }, 1: { price: 1e-18 }, 2: { load: 1e6, pv: 1e6, price: 1000 } },
+    { capacity: 0 },
+  )
+  for (const strategy of ['baseline', 'solar', 'tou', 'optimal']) {
+    assert.equal(schedule(tied, task, strategy).start, 0)
+    assert.equal(schedule(cheap, task, strategy).start, 1)
+  }
 })
