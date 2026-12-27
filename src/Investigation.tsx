@@ -11,8 +11,9 @@ import {
   Scale,
 } from 'lucide-react'
 import { runCell } from './core/cell.ts'
+import { isHosted, transfer } from './packLink.ts'
 import type { BenchPage } from './Bench.tsx'
-import type { BenchState, Measures } from './bench-data.ts'
+import { packProfile, type BenchState, type Measures } from './bench-data.ts'
 import { pct } from './lab.ts'
 import type { I18n } from './lab.ts'
 
@@ -36,6 +37,38 @@ const amount = (v: number, u: string, d = 2) => (
   </b>
 )
 const efficiency = (v: number) => (v < 1 && v > 0.9995 ? (100 * v).toFixed(4) + '%' : pct(v))
+
+function SendPack({ pack, t }: { pack: Measures['pack']; t: I18n }) {
+  const [sending, setSending] = useState(false)
+  const [message, notify] = useState('')
+  if (!isHosted('lab')) return null
+  async function send() {
+    setSending(true)
+    notify('')
+    try {
+      await transfer('lab', 'replay', packProfile(pack))
+      notify(t('电池包已送到 PackReplay。', 'Pack received by PackReplay.'))
+    } catch {
+      notify(
+        t(
+          '连接失败，可用本页“导出 CSV”在 PackReplay 导入。',
+          'Transfer failed. Export CSV here and import it in PackReplay.',
+        ),
+      )
+    } finally {
+      setSending(false)
+    }
+  }
+  return (
+    <>
+      <button className="btn" disabled={sending} onClick={send}>
+        {sending ? t('连接中…', 'Connecting…') : t('发送到 PackReplay', 'Send to PackReplay')}
+        <ArrowRight />
+      </button>
+      {message && <small role="status">{message}</small>}
+    </>
+  )
+}
 
 function Prediction({ state, t, set }: Pick<Props, 'state' | 't' | 'set'>) {
   const { input } = state
@@ -252,6 +285,7 @@ export function Investigation({ state, t, page, m, set, apply }: Props) {
               {t('对照', 'Compare')} {standard ? '200S50P' : '100S100P'}
             </button>
           )}
+          <SendPack pack={pack} t={t} />
         </div>
       </section>
     )

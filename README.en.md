@@ -32,6 +32,8 @@ Choose **Export record** and write your prediction, calculations, errors and con
 
 The default 100S100P pack has a 108 kWh reference rating. The 10–90% window contains 86.4 kWh ideally and delivers 82.8 kWh at the DC terminals at 1C. **Use in grid** transfers only the rating and SOC window. The AC power limit, efficiency and wear remain independent. Reset microgrid parameters before reproducing the original park example.
 
+In [Pack](https://7iinny.github.io/EnergyStorageLab/?lang=en#pack), select **Send to PackReplay** to [check a schedule against unequal groups](https://7iinny.github.io/PackReplay/?lang=en). The design also travels as a pack CSV. DC efficiency is recorded separately from the AC assumptions used for dispatch. [Three-app walkthrough](https://github.com/7iinny/PackReplay/blob/main/docs/interop.md)
+
 ## Microgrid sizing
 
 The default industrial park has a 240 kWh, 80 kW battery. Would an extra 80 kWh of capacity help more than an extra 28 kW of power?

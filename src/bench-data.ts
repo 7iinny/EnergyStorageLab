@@ -21,6 +21,19 @@ export function calculate(state: Omit<BenchState, 'index'>) {
 }
 export type Measures = ReturnType<typeof calculate>
 
+/** Use precisely the same values as a PackReplay import of the 12-decimal pack CSV. */
+export function packProfile(pack: Measures['pack']) {
+  const { series, parallel } = pack
+  const capacityKWh = Number(pack.capacityKWh.toFixed(12))
+  return {
+    series,
+    parallel,
+    capacityKWh,
+    capacityAh: (1000 * capacityKWh) / (3.6 * series),
+    roundTripEfficiency: Number(pack.roundTripEfficiency.toFixed(12)),
+  }
+}
+
 const csv = (header: string, rows: number[][], decimals = 9) =>
   [
     header,

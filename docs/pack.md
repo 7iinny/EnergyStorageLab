@@ -58,6 +58,12 @@
 
 **边界**　这是恒流、固定内阻、合成开路电压下的教学推演。未考虑温差、失配、均衡、布线、截止电压及保护系统，不能用作实物配置或额定功率依据。
 
+## 在 PackReplay 检查串联组差异
+
+在“容量与效率”中点 **发送到 PackReplay**。离线时点 **导出 CSV**，在 [PackReplay](https://7iinny.github.io/PackReplay/) 的“接入数据”选择 `EnergyStorageLab-pack.csv`。两种方式提供相同的串数、并数、参考容量、安时容量和直流往返效率。后者只作参考。逐时指令及交流效率来自 WattShift。
+
+实验室假定电芯一致，因此新载入的电池包各组相同。要复算默认弱组示例，在 PackReplay 选择 **设置各组差异 → 单弱组**，选 G17，容量降幅设为 10%。100S100P、3 Ah 电芯对应 300 Ah 一组，G17 此时为 270 Ah。若调度计划采用不同的额定容量，先按提示在 WattShift 重排。[三站复算步骤](https://github.com/7iinny/PackReplay/blob/main/docs/interop.md)
+
 ## English quick run
 
 1. In the [pack lab](https://7iinny.github.io/EnergyStorageLab/?lang=en#pack), discharge identical 3 Ah cells at 1C with 50 mΩ per cell. Compare **100S100P** with **200S50P**. Both use 10,000 cells. At the same cell current, pack voltage doubles, pack current halves and resistance quadruples. The two packs have identical DC power curves and each dissipates 4.5 kW.
