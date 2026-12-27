@@ -4,6 +4,7 @@ import { repository, version } from '../package.json'
 import {
   Activity,
   ArrowDownToLine,
+  ArrowUpRight,
   ArrowLeftRight,
   Atom,
   BatteryCharging,
@@ -62,6 +63,7 @@ import { Comparison, Ledger, Shift, shiftSuite, costTable, planNames } from './E
 import Scene from './Scene.tsx'
 import { Balance } from './Balance.tsx'
 import { Handoff } from './Handoff.tsx'
+import { isHosted, transfer } from './packLink.ts'
 import { reportHTML } from './report.ts'
 import reportCSS from './report.css?inline'
 import { Bench, CellGuide, initialBench, isBenchPage } from './Bench.tsx'
@@ -82,6 +84,64 @@ function currentPage(): Page {
   return s === 'compare' || s === 'wattshift' || s === 'lab' || isBenchPage(s) ? s : 'cell'
 }
 const themeKey = 'energy-storage-lab.theme'
+function FeederExport({
+  t,
+  sim,
+  capacity,
+  label,
+}: {
+  t: I18n
+  sim: Simulation
+  capacity: number
+  label: string
+}) {
+  const [state, set] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+  async function send() {
+    if (state === 'sending') return
+    set('sending')
+    try {
+      // Rows already include scales and any scheduled job. No flexible task
+      // record is sent, so the receiving site cannot add its demand twice.
+      await transfer('lab', 'scope', {
+        kind: 'EnergyStorageLab-dispatch',
+        version: 1,
+        capacityKWh: capacity,
+        rows: sim.rows,
+      })
+      set('sent')
+    } catch {
+      set('failed')
+    }
+  }
+  return (
+    <>
+      {isHosted('lab') && (
+        <button onClick={send} disabled={state === 'sending'}>
+          <Waypoints />
+          <span>
+            {state === 'sending'
+              ? t('连接中…', 'Connecting…')
+              : t('发送到 FeederScope', 'Send to FeederScope')}
+            <small>
+              {label} · {t('24 小时负荷、光伏和交流充放电', '24 hours of load, PV and AC dispatch')}
+            </small>
+          </span>
+          <ArrowUpRight />
+        </button>
+      )}
+      {(state === 'failed' || state === 'sent') && (
+        <p role="status" className="handoff-status">
+          {state === 'sent'
+            ? t('已送到 FeederScope，请确认预览。', 'Review the data in FeederScope.')
+            : t(
+                '发送失败，可在微网调度中导出逐时计算结果 CSV，再到 FeederScope 导入。',
+                'Transfer failed. Import the hourly results CSV from Microgrid into FeederScope.',
+              )}
+        </p>
+      )}
+    </>
+  )
+}
 function readDark() {
   try {
     return localStorage.getItem(themeKey) === 'dark'
@@ -804,6 +864,12 @@ function App() {
               </span>
               <ArrowDownToLine />
             </button>
+            <FeederExport
+              t={t}
+              sim={plans ? plans[detail].simulation : sims[reportChoice]}
+              capacity={lab.battery.capacity}
+              label={plans ? planNames(t)[detail] : label[reportChoice]}
+            />
           </div>
         </Dialog>
       )}

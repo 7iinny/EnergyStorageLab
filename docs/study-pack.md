@@ -34,4 +34,6 @@ python cell_lab.py cell-2C.csv
 
 With Jupyter available, open `cell_experiment.ipynb` in the same folder, set `guess` and choose **Run All**. An empty `csv_name` uses the built-in 1C example. Set `csv_name = "cell-2C.csv"` for the second run, or put your own cell CSV beside the notebook and use its filename.
 
+[电芯原理与手算](cell.md)可离线阅读，文献原文需联网。 / Read the [cell model and worked examples](cell.md) offline. External references require internet access.
+
 合成教学模型，仅供计算比较。 / Synthetic teaching model for numerical comparisons only.

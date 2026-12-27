@@ -74,6 +74,12 @@ The combined saving is **¥305.80**. Both approaches can use the same midday sol
 
 Restore the deadline to **22:00**. Keep the 08:00 earliest start, 4 h duration and 65 kW power. In the **Residential** preset, the best start moves from 11:00 to 10:00 with storage. Holding the start at 11:00 gives ¥176.89 in savings. Re-optimizing both cases gives ¥183.36. The start-time CSV keeps up to nine decimal places.
 
+## Check feeder loading
+
+On the [Microgrid](https://7iinny.github.io/EnergyStorageLab/?lang=en#lab) page choose a policy, then **Export experiment → Send to FeederScope**. The single-job page sends the selected plan with its scheduled job included in total demand. Compare sends the cost-optimal dispatch.
+
+For offline exchange, export **Results CSV** from Microgrid or the single-job page and preview it in [FeederScope](https://7iinny.github.io/FeederScope/?lang=en). The four-column site template and the profile JSON contain inputs only. They replay base load and PV with idle storage. Profile scales apply once.
+
 ## Bring your own data
 
 For the cell, use **Export CSV** and check all 101 samples with the Python 3.9+ standard library. Run from the repository root and supply the actual download path.
